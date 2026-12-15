@@ -121,12 +121,18 @@ pub fn pty_spawn(
         .unwrap()
         .insert(id.clone(), session.clone());
 
+    let log_id = id.clone();
     std::thread::spawn(move || {
         let mut buf = [0u8; 16 * 1024];
+        let mut first = true;
         loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
+                    if first {
+                        first = false;
+                        crate::log::write(&format!("first output id={log_id} bytes={n}"));
+                    }
                     let data = STANDARD.encode(&buf[..n]);
                     if on_event.send(PtyEvent::Data { data }).is_err() {
                         break;
@@ -140,7 +146,7 @@ pub fn pty_spawn(
             .ok()
             .and_then(|mut c| c.wait().ok())
             .map(|s| s.exit_code());
-        crate::log::write(&format!("exit code={code:?}"));
+        crate::log::write(&format!("exit id={log_id} code={code:?}"));
         let _ = on_event.send(PtyEvent::Exit { code });
     });
 
@@ -187,6 +193,7 @@ pub fn pty_resize(
 #[tauri::command]
 pub fn pty_kill(state: State<'_, PtyState>, id: String) -> Result<(), String> {
     let removed = state.sessions.lock().unwrap().remove(&id);
+    crate::log::write(&format!("kill id={id} found={}", removed.is_some()));
     if let Some(s) = removed {
         let _ = s.child.lock().unwrap().kill();
     }
