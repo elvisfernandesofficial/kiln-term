@@ -28,6 +28,7 @@ Download the installer for your system from the [Releases page](https://github.c
 
 - **Workspaces** group related terminals. Create one with `Mod+Shift+N`, switch with `Mod+Shift+]` / `Mod+Shift+[`. They are saved automatically.
 - **Tabs** live inside a workspace. New tab `Mod+Shift+T`, close `Mod+Shift+W`, next/previous `Ctrl+Tab` / `Ctrl+Shift+Tab`. Each new tab opens in the directory you last visited, and tabs reopen there after a restart.
+- **Split panes** inside a tab: split right `Mod+Shift+D`, split down `Mod+Shift+E`, close pane `Mod+Shift+X`, move focus with `Mod+Alt+Arrow`. Drag the dividers to resize. Each pane has its own shell and remembers its own directory; new panes open in the focused pane's directory.
 - **Command palette** (`Mod+K`) finds any action, workspace or tab.
 - **Find in scrollback** `Mod+Shift+F`, **command history search** `Mod+Shift+H`.
 - **Settings** `Mod+,` for themes, font size and rebinding keys. Font size `Mod+=` / `Mod+-`, toggle sidebar `Mod+Shift+B`.
