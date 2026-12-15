@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import type { MenuItem } from "./ContextMenu";
 import { computeLayout, leaves, type DividerLayout, type PaneNode } from "./panes";
 import { TerminalView } from "./TerminalView";
 
@@ -15,6 +16,9 @@ interface Props {
   onFocusPane: (id: string) => void;
   onCwd: (paneId: string, cwd: string) => void;
   onResize: (splitId: string, ratio: number) => void;
+  onSplit: (paneId: string, dir: "row" | "column") => void;
+  onClosePane: (paneId: string) => void;
+  openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
 }
 
 const pct = (n: number) => `${n * 100}%`;
@@ -24,7 +28,7 @@ const pct = (n: number) => `${n * 100}%`;
  * positioned terminals (keyed by pane id) so that splitting or closing a pane
  * never remounts, and therefore never restarts, the other shells.
  */
-export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize }: Props) {
+export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const layout = computeLayout(root);
   const all = leaves(root);
@@ -61,7 +65,22 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
             key={l.id}
             className={`pane${multi && l.id === focusedPane ? " pane-focused" : ""}`}
             style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) }}
+            onContextMenu={(e) =>
+              openMenu(e, [
+                { kind: "item", label: "Split right", run: () => onSplit(l.id, "row") },
+                { kind: "item", label: "Split down", run: () => onSplit(l.id, "column") },
+                { kind: "separator" },
+                { kind: "item", label: "Close pane", danger: true, disabled: !multi, run: () => onClosePane(l.id) },
+              ])
+            }
           >
+            {multi && (
+              <div className="pane-actions">
+                <button className="pane-btn" title="Split right (Ctrl+Shift+D)" aria-label="Split pane right" onClick={() => onSplit(l.id, "row")}>⇥</button>
+                <button className="pane-btn" title="Split down (Ctrl+Shift+E)" aria-label="Split pane down" onClick={() => onSplit(l.id, "column")}>⤓</button>
+                <button className="pane-btn pane-btn-close" title="Close pane (Ctrl+Shift+X)" aria-label="Close pane" onClick={() => onClosePane(l.id)}>×</button>
+              </div>
+            )}
             <TerminalView
               paneId={l.id}
               themeId={themeId}

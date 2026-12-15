@@ -51,6 +51,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .pane-area { position: absolute; inset: 0; }
 .pane { position: absolute; min-width: 0; min-height: 0; box-sizing: border-box; }
 .pane-focused::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--accent, #ff8a3d); opacity: .55; pointer-events: none; }
+.pane-actions { position: absolute; top: 4px; right: 10px; z-index: 3; display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--bg-2); opacity: 0; transition: opacity .12s; }
+.pane:hover .pane-actions, .pane-focused .pane-actions, .pane-actions:focus-within { opacity: .85; }
+.pane-actions:hover, .pane-actions:focus-within { opacity: 1; }
+.pane-btn { width: 22px; height: 22px; line-height: 1; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--fg, #ddd); font-size: 14px; cursor: pointer; }
+.pane-btn:hover, .pane-btn:focus-visible { background: var(--border); outline: none; }
+.pane-btn-close:hover, .pane-btn-close:focus-visible { background: #c0392b; color: #fff; }
 .pane-divider { position: absolute; z-index: 2; background: var(--border); }
 .pane-divider-row { width: 5px; margin-left: -2px; cursor: col-resize; }
 .pane-divider-column { height: 5px; margin-top: -2px; cursor: row-resize; }
