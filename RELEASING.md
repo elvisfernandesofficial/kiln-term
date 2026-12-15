@@ -103,10 +103,10 @@ At first beta: Settings, General, Danger Zone, *Change visibility*, then Public.
 Once a release is **published** (not draft), the package-manager files need the new version and hashes. Details and first-time setup: [packaging/README.md](packaging/README.md).
 
 1. In the repo folder: `git pull`, then `node packaging/update.mjs` (reads the new `SHA256SUMS`). Commit the changed files under `packaging/` through a PR (or ask me to).
-2. **winget** (once live): `wingetcreate update ElvisFernandes.KilnTerminal --version X.Y.Z --urls <link to the -setup.exe> --submit`, or let the winget-releaser Action do it after it is set up.
-3. **Scoop** (once live): open `scoop-kiln` on GitHub, edit `bucket/kiln-terminal.json`, paste the new file from `packaging/scoop/`, commit.
-4. **Homebrew** (once live): open `homebrew-kiln`, edit `Casks/kiln-terminal.rb`, paste the new file from `packaging/homebrew/Casks/`, commit.
-5. When a manager first goes live, change its "coming soon" to the real status in `README.md` and `site/index.html`.
+2. **winget** (PR #507643 is awaiting review; until it is accepted there is nothing to update; after that): `wingetcreate update ElvisFernandes.KilnTerminal --version X.Y.Z --urls <link to the -setup.exe> --submit`, or let the winget-releaser Action do it after it is set up.
+3. **Scoop** (live; the bucket does not update itself, so do this every release): open <https://github.com/elvisfernandesofficial/scoop-kiln>, click `bucket`, click `kiln-terminal.json`, click the pencil (Edit), select all and paste the new `packaging/scoop/kiln-terminal.json`, click **Commit changes**. Users then run `scoop update kiln-terminal`.
+4. **Homebrew** (live, every release): open <https://github.com/elvisfernandesofficial/homebrew-kiln>, click `Casks`, click `kiln-terminal.rb`, click the pencil, select all and paste the new `packaging/homebrew/Casks/kiln-terminal.rb`, click **Commit changes**. Users then run `brew upgrade --cask kiln-terminal`.
+5. When winget is accepted, change its status in `README.md` and `site/index.html` to available. Once someone has tested Homebrew on a Mac, drop the "not yet tested" note.
 
 Flathub (#44) is not done yet; it needs a separate manifest.
 

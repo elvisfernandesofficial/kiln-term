@@ -13,9 +13,9 @@ It reads the real SHA-256 values from the release's `SHA256SUMS`, so run it only
 
 | Manager | Source in this repo | Where it is published | Status |
 | --- | --- | --- | --- |
-| winget | `packaging/winget/manifests/...` | PR to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) | coming soon |
-| Scoop | `packaging/scoop/kiln-terminal.json` | your own repo `scoop-kiln` | coming soon |
-| Homebrew | `packaging/homebrew/Casks/kiln-terminal.rb` | your own repo `homebrew-kiln` | coming soon |
+| winget | `packaging/winget/manifests/...` | PR to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) | submitted: [PR #507643](https://github.com/microsoft/winget-pkgs/pull/507643), awaiting review |
+| Scoop | `packaging/scoop/kiln-terminal.json` | your own repo `scoop-kiln` | live, verified on Windows |
+| Homebrew | `packaging/homebrew/Casks/kiln-terminal.rb` | your own repo `homebrew-kiln` | live, not yet tested on a Mac |
 
 ## Honest notes about unsigned installers
 
@@ -56,7 +56,7 @@ A bucket is just a GitHub repo with the manifest in it.
    ```
    Check Kiln starts (Start menu shortcut "Kiln Terminal"), then `scoop uninstall kiln-terminal`.
 
-The manifest has `checkver` and `autoupdate`, so Scoop's own tooling can bump the version. Optional later: add the Scoop bucket template's GitHub Actions (`excavator`) so the bucket updates itself. If the NSIS install via Scoop misbehaves (for example the uninstall step), tell me and I will switch the manifest to the MSI.
+The manifest has `checkver` and `autoupdate`, but a bucket does NOT update itself unless you add the Scoop `excavator` GitHub Action. Until then, after each release you paste the new file into `scoop-kiln` by hand (see RELEASING.md, "After you publish"). Users who already installed get the new version with `scoop update kiln-terminal` once the bucket is updated. If the NSIS install via Scoop misbehaves (for example the uninstall step), tell me and I will switch the manifest to the MSI.
 
 ## Homebrew: publish the tap
 

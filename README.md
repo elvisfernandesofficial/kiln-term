@@ -8,15 +8,15 @@ Status: early development (pre-beta). Roadmap and task board: see the [open issu
 
 ## Install
 
-### Package managers (coming soon)
+### Package managers
 
 | System | Command | Status |
 | --- | --- | --- |
-| Windows (winget) | `winget install ElvisFernandes.KilnTerminal` | coming soon |
-| Windows (Scoop) | `scoop bucket add kiln https://github.com/elvisfernandesofficial/scoop-kiln` then `scoop install kiln-terminal` | coming soon |
-| macOS (Homebrew) | `brew install --cask elvisfernandesofficial/kiln/kiln-terminal` | coming soon |
+| Windows (winget) | `winget install ElvisFernandes.KilnTerminal` | pending review (not live yet) |
+| Windows (Scoop) | `scoop bucket add kiln https://github.com/elvisfernandesofficial/scoop-kiln` then `scoop install kiln-terminal` | available |
+| macOS (Homebrew) | `brew install --cask elvisfernandesofficial/kiln/kiln-terminal` | new, not yet tested on a Mac |
 
-Until each one is live, use the installers below. Maintainers: see [packaging/README.md](packaging/README.md).
+winget is waiting for Microsoft's review ([submission](https://github.com/microsoft/winget-pkgs/pull/507643)); until it is accepted, use Scoop or the installers below. Maintainers: see [packaging/README.md](packaging/README.md).
 
 ### Download an installer
 
