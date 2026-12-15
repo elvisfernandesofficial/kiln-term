@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.2](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.1...v0.1.2) (2026-12-15)
+
+### Features
+
+* icons for workspaces and tabs (closes [#16](https://github.com/elvisfernandesofficial/kiln-term/issues/16)) ([#56](https://github.com/elvisfernandesofficial/kiln-term/issues/56)) ([4bbabd9](https://github.com/elvisfernandesofficial/kiln-term/commit/4bbabd98056d274e673a2b41dd3414e721ea59f1))
+* workspace import/export and per-pane startup commands (closes [#18](https://github.com/elvisfernandesofficial/kiln-term/issues/18), closes [#19](https://github.com/elvisfernandesofficial/kiln-term/issues/19)) ([#57](https://github.com/elvisfernandesofficial/kiln-term/issues/57)) ([b1c3338](https://github.com/elvisfernandesofficial/kiln-term/commit/b1c3338dee7bd8b1fb737d75d464bc76c5ed46a4))
+
 ## [0.1.1](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.0...v0.1.1) (2026-12-15)
 
 ### Features
