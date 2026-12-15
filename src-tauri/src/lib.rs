@@ -1,3 +1,4 @@
+mod integration;
 mod pty;
 mod store;
 

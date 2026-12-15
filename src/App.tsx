@@ -68,7 +68,11 @@ function Main({ initial }: { initial: AppState }) {
               <div key={w.id} className="workspace-pane" hidden={w.id !== active.id}>
                 {w.tabs.map((t) => (
                   <div key={t.id} className="tab-pane" hidden={t.id !== w.activeTabId}>
-                    <TerminalView cwd={t.cwd} active={w.id === active.id && t.id === w.activeTabId} />
+                    <TerminalView
+                      cwd={t.cwd}
+                      active={w.id === active.id && t.id === w.activeTabId}
+                      onCwd={(cwd) => dispatch({ type: "tab/cwd", id: t.id, cwd })}
+                    />
                   </div>
                 ))}
               </div>
