@@ -4,7 +4,22 @@
 # Kiln's cwd-reporting hook, so last-directory restore works inside WSL.
 case "$1" in
   ""|"~") cd "$HOME" 2>/dev/null ;;
-  *) cd "$1" 2>/dev/null || cd "$HOME" 2>/dev/null ;;
+  *)
+    if ! cd "$1" 2>/dev/null; then
+      # The saved directory is gone: try its nearest existing parent (never a
+      # top-level folder such as / or /mnt/c), else home, and say so.
+      want="$1"
+      p="$1"
+      moved=
+      while :; do
+        p=$(dirname "$p")
+        case "$p" in ""|"."|"/"|"/mnt"|/mnt/?) break ;; esac
+        if cd "$p" 2>/dev/null; then moved=1; break; fi
+      done
+      [ -n "$moved" ] || cd "$HOME" 2>/dev/null
+      printf '\033[33m[Kiln] %s is no longer available. Started in %s instead.\033[0m\r\n' "$want" "$PWD"
+    fi
+    ;;
 esac
 dir="$2"
 sh_path="${SHELL:-/bin/sh}"

@@ -1,4 +1,5 @@
 /** Pure helpers for the split-pane tree that lives inside each tab. */
+import { cleanCwd } from "./cwd";
 
 export type SplitDir = "row" | "column";
 export type FocusDir = "left" | "right" | "up" | "down";
@@ -105,7 +106,7 @@ export function sanitizeNode(raw: unknown, seen = new Set<string>(), depth = 0):
     return {
       kind: "leaf",
       id: n.id,
-      cwd: typeof n.cwd === "string" ? n.cwd : undefined,
+      cwd: cleanCwd(n.cwd) ?? undefined,
       shell: typeof n.shell === "string" && n.shell && n.shell.length < 512 ? n.shell : undefined,
     };
   }

@@ -354,13 +354,110 @@ fn arg_path(p: &Path) -> String {
     if cfg!(windows) { s.replace('\\', "/") } else { s }
 }
 
+/// Result of probing a directory: a disconnected network drive or removed
+/// medium can hang for a long time, so the probe is bounded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirCheck {
+    Yes,
+    No,
+    /// Did not answer in time; treated as unavailable and not probed further.
+    Unreachable,
+}
+
+/// Probe `path` on a helper thread, giving up after `limit`.
+pub fn check_dir(path: &str, limit: std::time::Duration) -> DirCheck {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let p = path.to_string();
+    std::thread::spawn(move || {
+        let _ = tx.send(Path::new(&p).is_dir());
+    });
+    match rx.recv_timeout(limit) {
+        Ok(true) => DirCheck::Yes,
+        Ok(false) => DirCheck::No,
+        Err(_) => DirCheck::Unreachable,
+    }
+}
+
+/// Where a new shell will start and whether that differs from what was asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartPlan {
+    /// Directory to start in (`None` lets the OS pick, only when home is unknown too).
+    pub dir: Option<String>,
+    /// The remembered directory, when it could not be used as is.
+    pub requested: Option<String>,
+}
+
+impl StartPlan {
+    pub fn fell_back(&self) -> bool {
+        self.requested.is_some()
+    }
+}
+
+/// Decide the start directory: the remembered one if it exists, else its
+/// nearest existing parent (never a filesystem root or a folder above home),
+/// else home. `probe` answers whether a path is a directory.
+pub fn plan_start_dir(
+    cwd: Option<&str>,
+    home: Option<&str>,
+    target: CwdTarget,
+    probe: &dyn Fn(&str) -> DirCheck,
+) -> StartPlan {
+    let home_dir = home.map(str::to_string);
+    let Some(raw) = cwd.map(str::trim).filter(|c| !c.is_empty()) else {
+        return StartPlan { dir: home_dir, requested: None };
+    };
+    let gone = |dir: Option<String>| StartPlan { dir, requested: Some(raw.to_string()) };
+    let Some(path) = translate_cwd(raw, target) else {
+        return gone(home_dir);
+    };
+    match probe(&path) {
+        DirCheck::Yes => return StartPlan { dir: Some(path), requested: None },
+        DirCheck::Unreachable => return gone(home_dir),
+        DirCheck::No => {}
+    }
+    let mut cur = Path::new(&path).to_path_buf();
+    while let Some(parent) = cur.parent().map(Path::to_path_buf) {
+        // A root has no parent, so `parent` here is never above the drive/filesystem root.
+        if parent.parent().is_none() || parent.as_os_str().is_empty() {
+            break;
+        }
+        let ps = parent.display().to_string();
+        let above_home = home.map_or(false, |h| Path::new(h).starts_with(&parent) && Path::new(h) != parent);
+        if above_home {
+            break;
+        }
+        match probe(&ps) {
+            DirCheck::Yes => return gone(Some(ps)),
+            DirCheck::Unreachable => break,
+            DirCheck::No => cur = parent,
+        }
+    }
+    gone(home_dir)
+}
+
+fn native_target() -> CwdTarget {
+    if cfg!(windows) { CwdTarget::Windows } else { CwdTarget::Posix }
+}
+
+/// The start plan for a shell that runs on the host (not WSL, which checks
+/// inside the distro itself). Checks the disk now, before the shell exists.
+pub fn start_plan_for(shell: &Shell, cwd: Option<&str>, home: Option<String>) -> Option<StartPlan> {
+    if matches!(shell.launch, Launch::Wsl(_)) {
+        return None;
+    }
+    Some(plan_start_dir(cwd, home.as_deref(), native_target(), &|p| {
+        check_dir(p, std::time::Duration::from_millis(1500))
+    }))
+}
+
 /// The directory to start in for a non-WSL shell: the remembered one when it
-/// exists (translated if it came from another kind of shell), else home.
+/// exists (translated if it came from another kind of shell), else its nearest
+/// existing parent, else home.
 pub fn start_dir(cwd: Option<&str>, home: Option<String>) -> Option<String> {
-    let target = if cfg!(windows) { CwdTarget::Windows } else { CwdTarget::Posix };
-    cwd.and_then(|c| translate_cwd(c, target))
-        .filter(|d| Path::new(d).is_dir())
-        .or(home)
+    plan_start_dir(cwd, home.as_deref(), native_target(), &|p| {
+        check_dir(p, std::time::Duration::from_millis(1500))
+    })
+    .dir
 }
 
 /// Build the command for `shell`. `integration_dir` holds the installed shell
@@ -515,6 +612,64 @@ pub fn detect_all() -> Vec<Shell> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn start_plan_uses_existing_dir() {
+        let probe = |p: &str| if p == "/work/app" { DirCheck::Yes } else { DirCheck::No };
+        let plan = plan_start_dir(Some("/work/app"), Some("/home/me"), CwdTarget::Posix, &probe);
+        assert_eq!(plan, StartPlan { dir: Some("/work/app".into()), requested: None });
+        assert!(!plan.fell_back());
+    }
+
+    #[test]
+    fn start_plan_falls_back_to_nearest_parent() {
+        let probe = |p: &str| if p == "/work" { DirCheck::Yes } else { DirCheck::No };
+        let plan = plan_start_dir(Some("/work/app/src"), Some("/home/me"), CwdTarget::Posix, &probe);
+        assert_eq!(plan.dir.as_deref(), Some("/work"));
+        assert_eq!(plan.requested.as_deref(), Some("/work/app/src"));
+    }
+
+    #[test]
+    fn start_plan_skips_roots_and_folders_above_home() {
+        // Only the root and /home exist: neither is a sensible place to land.
+        let probe = |p: &str| if p == "/" || p == "/home" { DirCheck::Yes } else { DirCheck::No };
+        let plan = plan_start_dir(Some("/home/me/gone/deep"), Some("/home/me"), CwdTarget::Posix, &probe);
+        assert_eq!(plan.dir.as_deref(), Some("/home/me"));
+        assert!(plan.fell_back());
+        let plan = plan_start_dir(Some("/gone/deep"), Some("/home/me"), CwdTarget::Posix, &probe);
+        assert_eq!(plan.dir.as_deref(), Some("/home/me"));
+    }
+
+    #[test]
+    fn start_plan_goes_home_when_unreachable_or_untranslatable() {
+        let hang = |_: &str| DirCheck::Unreachable;
+        let plan = plan_start_dir(Some("/mnt/net/proj"), Some("/home/me"), CwdTarget::Posix, &hang);
+        assert_eq!(plan.dir.as_deref(), Some("/home/me"));
+        assert!(plan.fell_back());
+        // A Linux path is meaningless to a Windows shell.
+        let yes = |_: &str| DirCheck::Yes;
+        let plan = plan_start_dir(Some("/home/me/x"), Some(r"C:\Users\me"), CwdTarget::Windows, &yes);
+        assert_eq!(plan.dir.as_deref(), Some(r"C:\Users\me"));
+        assert!(plan.fell_back());
+    }
+
+    #[test]
+    fn start_plan_without_saved_dir_is_not_a_fallback() {
+        let no = |_: &str| DirCheck::No;
+        let plan = plan_start_dir(None, Some("/home/me"), CwdTarget::Posix, &no);
+        assert_eq!(plan.dir.as_deref(), Some("/home/me"));
+        assert!(!plan.fell_back());
+        let plan = plan_start_dir(Some("  "), Some("/home/me"), CwdTarget::Posix, &no);
+        assert!(!plan.fell_back());
+    }
+
+    #[test]
+    fn check_dir_on_real_disk() {
+        let d = std::env::temp_dir();
+        let lim = std::time::Duration::from_secs(5);
+        assert_eq!(check_dir(&d.display().to_string(), lim), DirCheck::Yes);
+        assert_eq!(check_dir(&d.join("kiln-no-such-dir-xyz").display().to_string(), lim), DirCheck::No);
+    }
+
     use super::*;
 
     fn s(id: &str) -> Shell {
@@ -676,7 +831,14 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let scripts = root.join("scripts");
         integration::install_scripts(&scripts).unwrap();
-        for (arg, expect) in [(target.display().to_string(), &target), ("/does/not/exist".to_string(), &home)] {
+        let gone_child = target.join("gone").join("deeper");
+        for (arg, expect) in [
+            (target.display().to_string(), &target),
+            // A deleted directory falls back to its nearest existing parent...
+            (gone_child.display().to_string(), &target),
+            // ...and when nothing sensible is left, to home.
+            ("/does/not/exist".to_string(), &home),
+        ] {
             let pair = native_pty_system()
                 .openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 })
                 .unwrap();

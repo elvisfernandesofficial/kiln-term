@@ -2,7 +2,8 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 type PtyEvent =
   | { kind: "data"; data: string }
-  | { kind: "exit"; code: number | null };
+  | { kind: "exit"; code: number | null }
+  | { kind: "cwdFallback"; requested: string; used: string | null };
 
 export interface PtyHandle {
   id: string;
@@ -18,6 +19,8 @@ export interface SpawnOptions {
   shell?: string;
   onData: (bytes: Uint8Array) => void;
   onExit: (code: number | null) => void;
+  /** The saved directory could not be used; the shell started in `used` (home) instead. */
+  onCwdFallback?: (requested: string, used: string | null) => void;
 }
 
 function decode(b64: string): Uint8Array {
@@ -31,6 +34,7 @@ export async function spawnPty(opts: SpawnOptions): Promise<PtyHandle> {
   const onEvent = new Channel<PtyEvent>();
   onEvent.onmessage = (ev) => {
     if (ev.kind === "data") opts.onData(decode(ev.data));
+    else if (ev.kind === "cwdFallback") opts.onCwdFallback?.(ev.requested, ev.used);
     else opts.onExit(ev.code);
   };
   const id = await invoke<string>("pty_spawn", {

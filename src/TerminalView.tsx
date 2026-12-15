@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -8,6 +8,8 @@ import { SearchAddon } from "@xterm/addon-search";
 import { getTheme } from "./themes";
 import { registerTerminal, unregisterTerminal } from "./registry";
 import { parseOsc7, parseOsc9 } from "./osc7";
+import { CwdTracker } from "./cwd";
+import { debugLog } from "./log";
 
 interface Props {
   /** Id of the pane this terminal belongs to. */
@@ -28,9 +30,11 @@ interface Props {
   onFocusPane?: () => void;
   /** Called whenever the shell reports a new working directory. */
   onCwd?: (cwd: string) => void;
+  /** The last known good directory of this pane, used when the shell is restarted. */
+  currentCwd?: string;
 }
 
-export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, cwd, active, focused, onFocusPane, onCwd }: Props) {
+export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, cwd, active, focused, onFocusPane, onCwd, currentCwd }: Props) {
   const isShortcutRef = useRef(isAppShortcut);
   isShortcutRef.current = isAppShortcut;
   const onFocusRef = useRef(onFocusPane);
@@ -41,8 +45,23 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
 
+  // The terminal is created the first time its pane is shown, never while it is
+  // hidden: xterm cannot measure itself in a display:none element, which left
+  // panes blank, and the shell then starts with the right size.
+  const [shown, setShown] = useState(active);
   useEffect(() => {
+    if (active) setShown(true);
+  }, [active]);
+  // Bumped to start a fresh shell in the same terminal after the old one exited.
+  const [session, setSession] = useState(0);
+  const [exit, setExit] = useState<{ code: number | null; quick: boolean } | null>(null);
+  const cwdRef = useRef(currentCwd ?? cwd);
+  cwdRef.current = currentCwd ?? cwdRef.current;
+
+  useEffect(() => {
+    if (!shown) return;
     const el = host.current!;
+    const tracker = new CwdTracker();
     const term = new Terminal({
       fontFamily: '"Cascadia Code", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
       fontSize,
@@ -58,16 +77,20 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
     term.loadAddon(search);
     // App shortcuts bubble up to the window handler instead of going to the shell.
     term.attachCustomKeyEventHandler((e) => !isShortcutRef.current(e));
+    const report = (dir: string | null) => {
+      if (!dir) return;
+      if (tracker.isHolding) return;
+      onCwdRef.current?.(dir);
+    };
     term.parser.registerOscHandler(7, (data) => {
-      const dir = parseOsc7(data);
-      if (dir) onCwdRef.current?.(dir);
+      report(parseOsc7(data));
       return true;
     });
     // cmd.exe has no hooks, so its prompt reports the directory with OSC 9;9.
     term.parser.registerOscHandler(9, (data) => {
       const dir = parseOsc9(data);
       if (!dir) return false;
-      onCwdRef.current?.(dir);
+      report(dir);
       return true;
     });
     term.open(el);
@@ -77,15 +100,30 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
 
     let pty: PtyHandle | null = null;
     let disposed = false;
+    const startedAt = Date.now();
+    debugLog(`pane ${paneId} start shell=${shell ?? "default"} cwd=${cwdRef.current ?? "none"} size=${term.cols}x${term.rows} session=${session}`);
 
     spawnPty({
       cols: term.cols,
       rows: term.rows,
-      cwd,
+      cwd: cwdRef.current,
       shell,
       onData: (bytes) => term.write(bytes),
-      onExit: (code) =>
-        term.write(`\r\n\x1b[2m[process exited${code != null ? ` with code ${code}` : ""}]\x1b[0m\r\n`),
+      onCwdFallback: (requested, used) => {
+        tracker.fellBack();
+        debugLog(`pane ${paneId} cwd fallback requested=${requested} used=${used ?? "none"}`);
+        term.write(
+          `\x1b[33m[Kiln] ${requested} is no longer available. Started in ${used ?? "the default directory"} instead.\x1b[0m\r\n`,
+        );
+      },
+      onExit: (code) => {
+        if (disposed) return;
+        const quick = Date.now() - startedAt < 3000;
+        debugLog(`pane ${paneId} shell exited code=${code} after ${Date.now() - startedAt}ms`);
+        pty = null;
+        setExit({ code, quick });
+        term.write(`\r\n\x1b[2m[process exited${code != null ? ` with code ${code}` : ""}. Press Enter to restart]\x1b[0m\r\n`);
+      },
     })
       .then((h) => {
         if (disposed) {
@@ -93,12 +131,25 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
           return;
         }
         pty = h;
+        debugLog(`pane ${paneId} spawned pty=${h.id}`);
         registerTerminal(paneId, { term, search, write: (d) => void h.write(d) });
         void h.resize(term.cols, term.rows);
       })
-      .catch((e) => term.write(`\x1b[31mFailed to start shell: ${String(e)}\x1b[0m\r\n`));
+      .catch((e) => {
+        debugLog(`pane ${paneId} spawn failed: ${String(e)}`);
+        setExit({ code: null, quick: true });
+        term.write(`\x1b[31mFailed to start shell: ${String(e)}\x1b[0m\r\n\x1b[2m[Press Enter to try again]\x1b[0m\r\n`);
+      });
 
-    const input = term.onData((d) => void pty?.write(d));
+    const input = term.onData((d) => {
+      if (!pty) {
+        // The shell is gone: Enter starts a new one.
+        if (d === "\r") restartRef.current();
+        return;
+      }
+      tracker.input();
+      void pty.write(d);
+    });
     const resize = term.onResize(({ cols, rows }) => void pty?.resize(cols, rows));
     const onFocusIn = () => onFocusRef.current?.();
     el.addEventListener("focusin", onFocusIn);
@@ -120,7 +171,14 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
       fitRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [shown, session]);
+
+  const restartRef = useRef(() => {});
+  restartRef.current = () => {
+    debugLog(`pane ${paneId} restart requested`);
+    setExit(null);
+    setSession((n) => n + 1);
+  };
 
   useEffect(() => {
     const term = termRef.current;
@@ -139,10 +197,24 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
     if (!active) return;
     const id = requestAnimationFrame(() => {
       fitRef.current?.fit();
+      // Repaint after being hidden so a pane never comes back blank.
+      termRef.current?.refresh(0, Math.max(0, (termRef.current?.rows ?? 1) - 1));
       if (focused) termRef.current?.focus();
     });
     return () => cancelAnimationFrame(id);
-  }, [active, focused]);
+  }, [active, focused, shown]);
 
-  return <div className="terminal-host" ref={host} data-pane-id={paneId} />;
+  return (
+    <div className="terminal-wrap">
+      <div className="terminal-host" ref={host} data-pane-id={paneId} />
+      {exit && (
+        <div className="shell-exited">
+          <button className="shell-exited-btn" onClick={() => restartRef.current()}>
+            Restart shell
+          </button>
+          {exit.quick && <span className="shell-exited-hint">It stopped right away. Details are in the debug log.</span>}
+        </div>
+      )}
+    </div>
+  );
 }

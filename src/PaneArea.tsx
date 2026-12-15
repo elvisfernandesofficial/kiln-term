@@ -88,6 +88,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
               isAppShortcut={isAppShortcut}
               shell={l.shell ?? defaultShell}
               cwd={l.cwd}
+              currentCwd={l.cwd}
               active={active}
               focused={l.id === focusedPane}
               onFocusPane={() => onFocusPane(l.id)}

@@ -14,6 +14,8 @@ import { applyUiTheme, getTheme, themes } from "./themes";
 import { getTerminal } from "./registry";
 import { COLORS } from "./colors";
 import { loadShells, type ShellInfo } from "./shells";
+import { debugLog, debugLogPath } from "./log";
+import { leaves } from "./panes";
 
 type Overlay = "palette" | "history" | "settings" | null;
 
@@ -47,6 +49,12 @@ function Main({ initial }: { initial: AppState }) {
   useEffect(() => {
     void loadShells().then((l) => setShells(l.shells));
   }, []);
+  useEffect(() => {
+    const panes = initial.workspaces.flatMap((w) =>
+      w.tabs.flatMap((t) => leaves(t.root).map((l) => `${w.name}/${t.title}:${l.shell ?? "default"}@${l.cwd ?? "none"}`)),
+    );
+    debugLog(`restore workspaces=${initial.workspaces.length} panes=${panes.length} [${panes.join(" | ")}]`);
+  }, [initial]);
   const latest = useRef(state);
   latest.current = state;
 
@@ -79,7 +87,11 @@ function Main({ initial }: { initial: AppState }) {
   useEffect(() => {
     const flush = () => void saveState(latest.current).catch(() => {});
     window.addEventListener("beforeunload", flush);
-    return () => window.removeEventListener("beforeunload", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", flush);
+    };
   }, []);
 
   const focusTerminal = useCallback(() => {
@@ -153,6 +165,15 @@ function Main({ initial }: { initial: AppState }) {
       hint: displayCombo(bindingFor(settings, a.id)),
       run: () => runAction(a.id),
     }));
+    items.push({
+      id: "debug.log",
+      title: "Show debug log location",
+      run: () =>
+        void debugLogPath().then((p) => {
+          const msg = `\r\n\x1b[36m[Kiln] Debug log: ${p ?? "unavailable"}\x1b[0m\r\n`;
+          getTerminal(activePane)?.term.write(msg);
+        }),
+    });
     items.push({ id: "ws.rename", title: "Rename current workspace", run: () => setRenamingWs(active.id) });
     for (const sh of shells) {
       items.push({ id: `newshell:${sh.id}`, title: `New terminal with: ${sh.name}`, run: () => dispatch({ type: "tab/add", shell: sh.id }) });

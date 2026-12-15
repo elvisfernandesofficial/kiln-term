@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialState, reducer, sanitize } from "./state";
+import { initialState, reducer, sanitize, type AppState } from "./state";
 import { leaves } from "./panes";
 
 describe("workspaces", () => {
@@ -280,5 +280,57 @@ describe("shell per terminal", () => {
     const fixed = sanitize(raw)!;
     expect(shellOf(fixed.workspaces[0].tabs[1])).toBeUndefined();
     expect(fixed.settings.defaultShell).toBeUndefined();
+  });
+});
+
+describe("directory memory is never lost", () => {
+  const first = (s: AppState) => s.workspaces[0].tabs[0];
+  it("ignores empty or junk directory reports", () => {
+    let s = initialState();
+    const id = first(s).focusedPane;
+    s = reducer(s, { type: "pane/cwd", id, cwd: "/srv/app" });
+    for (const bad of ["", "   ", "relative/dir", "/a\u0007b"]) {
+      expect(reducer(s, { type: "pane/cwd", id, cwd: bad })).toBe(s);
+    }
+    expect(first(s).cwd).toBe("/srv/app");
+  });
+
+  it("survives save and restore, and a restore does not change anything by itself", () => {
+    let s = initialState();
+    s = reducer(s, { type: "pane/cwd", id: first(s).focusedPane, cwd: "C:/work/a" });
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    s = reducer(s, { type: "pane/cwd", id: first(s).focusedPane, cwd: "C:/work/b" });
+    const restored = sanitize(JSON.parse(JSON.stringify(s)))!;
+    expect(leaves(first(restored).root).map((l) => l.cwd)).toEqual(["C:/work/a", "C:/work/b"]);
+    expect(first(restored).cwd).toBe("C:/work/b");
+  });
+
+  it("keeps every pane's directory through rapid split, close, switch and new-workspace sequences", () => {
+    let s = initialState();
+    const a = first(s).focusedPane;
+    s = reducer(s, { type: "pane/cwd", id: a, cwd: "/a" });
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    const b = first(s).focusedPane;
+    s = reducer(s, { type: "pane/cwd", id: b, cwd: "/b" });
+    s = reducer(s, { type: "pane/split", dir: "column" });
+    const c = first(s).focusedPane;
+    s = reducer(s, { type: "pane/cwd", id: c, cwd: "/c" });
+    s = reducer(s, { type: "workspace/create" });
+    s = reducer(s, { type: "workspace/switch", id: s.workspaces[0].id });
+    s = reducer(s, { type: "pane/focus", id: a });
+    s = reducer(s, { type: "pane/close", id: b });
+    s = reducer(s, { type: "pane/split", dir: "row", id: c });
+    const byId = new Map(leaves(first(s).root).map((l) => [l.id, l.cwd]));
+    expect(byId.get(a)).toBe("/a");
+    expect(byId.get(c)).toBe("/c");
+    expect(byId.has(b)).toBe(false);
+    // the new pane starts where the one it was split from is
+    expect([...byId.values()].filter((d) => d === "/c")).toHaveLength(2);
+  });
+
+  it("drops an unusable saved directory on load instead of keeping garbage", () => {
+    const raw = { version: 1, activeWorkspaceId: "w", workspaces: [{ id: "w", name: "W", activeTabId: "t", tabs: [{ id: "t", title: "T", cwd: "", root: { kind: "leaf", id: "p", cwd: "not absolute" } }] }] };
+    const s = sanitize(raw)!;
+    expect(leaves(first(s).root)[0].cwd).toBeUndefined();
   });
 });

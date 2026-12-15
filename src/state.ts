@@ -1,4 +1,5 @@
 import { isColorId } from "./colors";
+import { acceptCwd, cleanCwd } from "./cwd";
 import {
   cloneTree, findLeaf, leaves, mapLeaf, neighbor, removeLeaf, sanitizeNode, setRatio, splitLeaf,
   type FocusDir, type Leaf, type PaneNode, type SplitDir,
@@ -99,7 +100,7 @@ export function sanitize(raw: unknown): AppState | null {
     const tabs = (Array.isArray(w.tabs) ? w.tabs : [])
       .filter((t) => t && typeof t.id === "string")
       .map((t): Tab => {
-        const cwd = typeof t.cwd === "string" ? t.cwd : undefined;
+        const cwd = cleanCwd(t.cwd) ?? undefined;
         // Older saves have no pane tree: they become a single pane in the tab's directory.
         const root = sanitizeNode(t.root) ?? { kind: "leaf" as const, id: uid(), cwd };
         const first = leaves(root)[0];
@@ -330,9 +331,12 @@ export function reducer(state: AppState, action: Action): AppState {
     case "pane/cwd":
       return mapTabs(state, (t) => {
         const leaf = findLeaf(t.root, action.id);
-        if (!leaf || leaf.cwd === action.cwd) return t;
-        const root = mapLeaf(t.root, action.id, (l) => ({ ...l, cwd: action.cwd }));
-        return { ...t, root, cwd: t.focusedPane === action.id ? action.cwd : t.cwd };
+        if (!leaf) return t;
+        // Empty or junk reports must never replace the last good directory.
+        const next = acceptCwd(leaf.cwd, action.cwd);
+        if (!next || leaf.cwd === next) return t;
+        const root = mapLeaf(t.root, action.id, (l) => ({ ...l, cwd: next }));
+        return { ...t, root, cwd: t.focusedPane === action.id ? next : t.cwd };
       });
   }
 }
