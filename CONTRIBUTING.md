@@ -17,6 +17,17 @@ npm run tauri dev
 - Keep pull requests small and focused, and describe what changed and how you tested it.
 - Note which OS you tested on. Windows, macOS and Linux behave differently, especially around shells.
 
+## Commit messages
+
+Releases are versioned automatically from commit messages, so start each one with a type (this is the [Conventional Commits](https://www.conventionalcommits.org) style):
+
+- `feat: add split panes` (new feature, bumps the minor version)
+- `fix: restore cwd on Windows` (bug fix, bumps the patch version)
+- `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `perf:` (no version bump)
+- Add `!` after the type or a `BREAKING CHANGE:` line in the body for breaking changes, for example `feat!: change workspace file format`.
+
+PRs are squash-merged, so the PR title is what ends up in the history: give it the same `type: summary` form.
+
 ## Reporting bugs and requesting features
 
 Use the issue templates. For bugs, include your OS, Kiln version and the shell you use.

@@ -2,22 +2,41 @@
 
 Pushing a tag that starts with `v` builds installers for Windows, Linux, macOS (Apple Silicon and Intel) and attaches them to a **draft, pre-release** GitHub release. Nothing is public until you publish the draft.
 
-## First beta (`v0.1.0-beta`)
+## How versions work
 
-1. Make sure `main` is green and up to date:
-   ```sh
-   git checkout main
-   git pull
-   ```
-2. Create and push the tag:
-   ```sh
-   git tag v0.1.0-beta
-   git push origin v0.1.0-beta
-   ```
-3. Open the repo's **Actions** tab and watch the `release` run. All four jobs (Linux, Windows, macOS arm64, macOS Intel) take roughly 10 to 20 minutes. If one fails, open it, read the log, and fix on `main`; then delete the tag (`git push origin :refs/tags/v0.1.0-beta` and `git tag -d v0.1.0-beta`) and tag again.
-4. When the run is green, open **Releases**. You will see a **Draft** named "Kiln v0.1.0-beta" with the installers attached (`.msi` and `.exe` for Windows, `.dmg` for macOS, `.AppImage` and `.deb` for Linux).
-5. **Test before you publish.** Download the Windows installer and the build for your own machine, install, and try: open a workspace, add tabs, `cd` somewhere, quit, relaunch and check the tab reopens in that directory. Windows and PowerShell are the least tested parts.
-6. Edit the draft: write short release notes, keep "Set as a pre-release" ticked, then click **Publish release**.
+The version lives in five places (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`). You never edit them by hand: [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) reads the commit messages since the last tag (see "Commit messages" in CONTRIBUTING.md), picks the next version, updates all five files, writes `CHANGELOG.md`, makes a `chore(release)` commit and creates the tag `vX.Y.Z`.
+
+| Command | What it does |
+| --- | --- |
+| `npm run release:dry` | Shows what would happen. Changes nothing. Use it first. |
+| `npm run release:first` | The very first release: keeps the version at `0.1.0` and tags `v0.1.0`. |
+| `npm run release` | Next version from commits: `fix:` gives patch, `feat:` gives minor (breaking changes give major, or minor while below 1.0). |
+| `npm run release:pre` | A numbered prerelease such as `0.2.0-0`, then `0.2.0-1`. |
+| `npm run release -- --release-as 0.2.0` | Force an exact version. |
+
+**Why no `-beta` in the version?** The Windows MSI installer only accepts numeric prerelease parts (`0.2.0-1` works, `0.2.0-beta.1` breaks the build). So the first beta is simply `v0.1.0`. It is still published as a draft, pre-release GitHub release (see `release.yml`), which is what marks it as beta for users.
+
+## Releasing (every time, including the first beta)
+
+Run these in a terminal in the repo (Windows PowerShell is fine; run the lines one at a time rather than with `&&`):
+
+```sh
+git checkout main
+git pull
+npm install
+npm run release:dry      # look at the output; first time use release:first below
+npm run release:first    # first release only. Later releases: npm run release
+git push --follow-tags origin main
+```
+
+`--follow-tags` pushes the release commit and the `v...` tag together, and the tag starts the `release` workflow. If `main` is branch-protected and the push is refused, do this instead: put the release commit through a PR (run the release on a branch, open and merge the PR), then on `main` after merging create the tag by hand: `git tag v0.1.0` and `git push origin v0.1.0`.
+
+Then:
+
+1. Open the repo's **Actions** tab and watch the `release` run. All four jobs (Linux, Windows, macOS arm64, macOS Intel) take roughly 10 to 20 minutes. If one fails, read the log and fix on `main`; then delete the tag (`git push origin :refs/tags/v0.1.0` and `git tag -d v0.1.0`), reset the release commit if needed, and release again.
+2. When the run is green, open **Releases**. You will see a **Draft** named "Kiln v0.1.0" with the installers attached (`.msi` and `.exe` for Windows, `.dmg` for macOS, `.AppImage` and `.deb` for Linux).
+3. **Test before you publish.** Download the Windows installer and the build for your own machine, install, and try: open a workspace, add tabs, `cd` somewhere, quit, relaunch and check the tab reopens in that directory. Windows and PowerShell are the least tested parts.
+4. Edit the draft: paste the relevant part of `CHANGELOG.md` as release notes, keep "Set as a pre-release" ticked, then click **Publish release**.
 
 ## Heads-up for users (unsigned builds)
 
@@ -28,10 +47,6 @@ Builds are not code-signed yet, so the first launch shows a warning:
 - **Linux**: `chmod +x Kiln_*.AppImage`, then run it, or install the `.deb`.
 
 Put this in your release notes. Signing later needs an Apple Developer account (macOS) and a code-signing certificate (Windows); the secrets can be added to the workflow where marked.
-
-## Later releases
-
-Bump `version` in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, merge to `main`, then tag (for example `v0.1.1`) and push the tag. Windows MSI installers need a plain `x.y.z` version, so only the tag carries the `-beta` suffix.
 
 ## Making the repo public
 
