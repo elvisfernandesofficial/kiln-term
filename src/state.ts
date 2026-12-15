@@ -1,11 +1,19 @@
 import { isColorId } from "./colors";
+import {
+  cloneTree, findLeaf, leaves, mapLeaf, neighbor, removeLeaf, sanitizeNode, setRatio, splitLeaf,
+  type FocusDir, type Leaf, type PaneNode, type SplitDir,
+} from "./panes";
 import { defaultSettings, sanitizeSettings, type Settings } from "./settings";
 
 export interface Tab {
   id: string;
   title: string;
-  /** Last known working directory; used to reopen the tab where it was. */
+  /** Working directory of the focused pane; new tabs and duplicates start here. */
   cwd?: string;
+  /** Split-pane layout. Each leaf is one terminal with its own shell and directory. */
+  root: PaneNode;
+  /** Id of the focused leaf in `root`. */
+  focusedPane: string;
   /** Accent colour id from colors.ts. */
   color?: string;
 }
@@ -42,14 +50,32 @@ export type Action =
   | { type: "tab/closeOthers"; id: string }
   | { type: "tab/color"; id: string; color?: string }
   | { type: "tab/reorder"; from: number; to: number }
-  | { type: "tab/cwd"; id: string; cwd: string }
+  | { type: "pane/split"; dir: SplitDir }
+  | { type: "pane/close"; id?: string }
+  | { type: "pane/focus"; id: string }
+  | { type: "pane/focusDir"; dir: FocusDir }
+  | { type: "pane/resize"; splitId: string; ratio: number }
+  | { type: "pane/cwd"; id: string; cwd: string }
   | { type: "settings/update"; patch: Partial<Settings> };
 
 export const uid = (): string =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
 export function newTab(title = "Terminal", cwd?: string): Tab {
-  return { id: uid(), title, cwd };
+  const leaf: Leaf = { kind: "leaf", id: uid(), cwd };
+  return { id: uid(), title, cwd, root: leaf, focusedPane: leaf.id };
+}
+
+function cloneTab(t: Tab): Tab {
+  const { root, idMap } = cloneTree(t.root, uid);
+  return { ...t, id: uid(), root, focusedPane: idMap.get(t.focusedPane) ?? leaves(root)[0].id };
+}
+
+/** Make `paneId` the focused pane of its tab and keep the tab's cwd in step. */
+function withFocus(t: Tab, paneId: string): Tab {
+  const leaf = findLeaf(t.root, paneId);
+  if (!leaf) return t;
+  return { ...t, focusedPane: paneId, cwd: leaf.cwd ?? t.cwd };
 }
 
 export function newWorkspace(name: string): Workspace {
@@ -72,12 +98,21 @@ export function sanitize(raw: unknown): AppState | null {
     if (!w || typeof w.id !== "string" || typeof w.name !== "string") continue;
     const tabs = (Array.isArray(w.tabs) ? w.tabs : [])
       .filter((t) => t && typeof t.id === "string")
-      .map((t): Tab => ({
-        id: t.id,
-        title: typeof t.title === "string" ? t.title : "Terminal",
-        cwd: typeof t.cwd === "string" ? t.cwd : undefined,
-        color: isColorId(t.color) ? t.color : undefined,
-      }));
+      .map((t): Tab => {
+        const cwd = typeof t.cwd === "string" ? t.cwd : undefined;
+        // Older saves have no pane tree: they become a single pane in the tab's directory.
+        const root = sanitizeNode(t.root) ?? { kind: "leaf" as const, id: uid(), cwd };
+        const first = leaves(root)[0];
+        const focusedPane = findLeaf(root, t.focusedPane)?.id ?? first.id;
+        return {
+          id: t.id,
+          title: typeof t.title === "string" ? t.title : "Terminal",
+          cwd: findLeaf(root, focusedPane)?.cwd ?? cwd,
+          color: isColorId(t.color) ? t.color : undefined,
+          root,
+          focusedPane,
+        };
+      });
     if (tabs.length === 0) tabs.push(newTab());
     const activeTabId = tabs.some((t) => t.id === w.activeTabId) ? w.activeTabId : tabs[0].id;
     workspaces.push({
@@ -117,6 +152,29 @@ function updateActive(state: AppState, fn: (w: Workspace) => Workspace): AppStat
   };
 }
 
+function mapTabs(state: AppState, fn: (t: Tab) => Tab): AppState {
+  let changed = false;
+  const workspaces = state.workspaces.map((w) => {
+    let wc = false;
+    const tabs = w.tabs.map((t) => {
+      const n = fn(t);
+      if (n !== t) wc = true;
+      return n;
+    });
+    if (!wc) return w;
+    changed = true;
+    return { ...w, tabs };
+  });
+  return changed ? { ...state, workspaces } : state;
+}
+
+function updateActiveTab(state: AppState, fn: (t: Tab) => Tab): AppState {
+  return updateActive(state, (w) => {
+    const tabs = w.tabs.map((t) => (t.id === w.activeTabId ? fn(t) : t));
+    return tabs.some((t, i) => t !== w.tabs[i]) ? { ...w, tabs } : w;
+  });
+}
+
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "workspace/create": {
@@ -136,7 +194,7 @@ export function reducer(state: AppState, action: Action): AppState {
       if (!src) return state;
       const idMap = new Map<string, string>();
       const tabs = src.tabs.map((t) => {
-        const copy = { ...t, id: uid() };
+        const copy = cloneTab(t);
         idMap.set(t.id, copy.id);
         return copy;
       });
@@ -211,7 +269,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return updateActive(state, (w) => {
         const idx = w.tabs.findIndex((t) => t.id === action.id);
         if (idx < 0) return w;
-        const copy = { ...w.tabs[idx], id: uid() };
+        const copy = cloneTab(w.tabs[idx]);
         const tabs = w.tabs.slice();
         tabs.splice(idx + 1, 0, copy);
         return { ...w, tabs, activeTabId: copy.id };
@@ -230,17 +288,48 @@ export function reducer(state: AppState, action: Action): AppState {
       return updateActive(state, (w) => ({ ...w, tabs: move(w.tabs, action.from, action.to) }));
     case "settings/update":
       return { ...state, settings: sanitizeSettings({ ...state.settings, ...action.patch }) };
-    case "tab/cwd": {
-      const current = state.workspaces.flatMap((w) => w.tabs).find((t) => t.id === action.id);
-      if (!current || current.cwd === action.cwd) return state;
-      return {
-        ...state,
-        workspaces: state.workspaces.map((w) =>
-          w.tabs.some((t) => t.id === action.id)
-            ? { ...w, tabs: w.tabs.map((t) => (t.id === action.id ? { ...t, cwd: action.cwd } : t)) }
-            : w,
-        ),
-      };
+    case "pane/split":
+      return updateActiveTab(state, (t) => {
+        const src = findLeaf(t.root, t.focusedPane);
+        if (!src) return t;
+        const fresh: Leaf = { kind: "leaf", id: uid(), cwd: src.cwd ?? t.cwd };
+        return withFocus({ ...t, root: splitLeaf(t.root, src.id, action.dir, fresh, uid()) }, fresh.id);
+      });
+    case "pane/close": {
+      const ws = state.workspaces.find((w) => w.id === state.activeWorkspaceId)!;
+      const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+      if (!tab) return state;
+      const id = action.id ?? tab.focusedPane;
+      if (leaves(tab.root).length <= 1) return reducer(state, { type: "tab/close", id: tab.id });
+      return updateActiveTab(state, (t) => {
+        const order = leaves(t.root).map((l) => l.id);
+        const root = removeLeaf(t.root, id);
+        if (!root) return t;
+        if (t.focusedPane !== id) return { ...t, root };
+        const at = order.indexOf(id);
+        const remaining = leaves(root).map((l) => l.id);
+        const next = remaining[Math.min(Math.max(at - 1, 0), remaining.length - 1)];
+        return withFocus({ ...t, root }, next);
+      });
     }
+    case "pane/focus":
+      return mapTabs(state, (t) => (t.focusedPane !== action.id && findLeaf(t.root, action.id) ? withFocus(t, action.id) : t));
+    case "pane/focusDir":
+      return updateActiveTab(state, (t) => {
+        const to = neighbor(t.root, t.focusedPane, action.dir);
+        return to ? withFocus(t, to) : t;
+      });
+    case "pane/resize":
+      return updateActiveTab(state, (t) => {
+        const root = setRatio(t.root, action.splitId, action.ratio);
+        return root === t.root ? t : { ...t, root };
+      });
+    case "pane/cwd":
+      return mapTabs(state, (t) => {
+        const leaf = findLeaf(t.root, action.id);
+        if (!leaf || leaf.cwd === action.cwd) return t;
+        const root = mapLeaf(t.root, action.id, (l) => ({ ...l, cwd: action.cwd }));
+        return { ...t, root, cwd: t.focusedPane === action.id ? action.cwd : t.cwd };
+      });
   }
 }

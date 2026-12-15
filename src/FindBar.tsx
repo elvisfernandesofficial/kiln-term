@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getTerminal } from "./registry";
 
 interface Props {
-  tabId: string;
+  paneId: string;
   onClose: () => void;
 }
 
@@ -13,7 +13,7 @@ const decorations = {
   activeMatchColorOverviewRuler: "#ff8a3d",
 };
 
-export function FindBar({ tabId, onClose }: Props) {
+export function FindBar({ paneId, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [regex, setRegex] = useState(false);
@@ -21,7 +21,7 @@ export function FindBar({ tabId, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
 
   const find = (forward: boolean, incremental = false) => {
-    const h = getTerminal(tabId);
+    const h = getTerminal(paneId);
     if (!h) return;
     if (!query) {
       h.search.clearDecorations();
@@ -38,7 +38,7 @@ export function FindBar({ tabId, onClose }: Props) {
     find(true, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, caseSensitive, regex]);
-  useEffect(() => () => getTerminal(tabId)?.search.clearDecorations(), [tabId]);
+  useEffect(() => () => getTerminal(paneId)?.search.clearDecorations(), [paneId]);
 
   return (
     <div className="findbar">

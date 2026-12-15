@@ -45,6 +45,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .terminals { flex: 1; min-height: 0; position: relative; }
 .workspace-pane, .tab-pane { position: absolute; inset: 0; }
+.pane-area { position: absolute; inset: 0; }
+.pane { position: absolute; min-width: 0; min-height: 0; box-sizing: border-box; }
+.pane-focused::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--accent, #ff8a3d); opacity: .55; pointer-events: none; }
+.pane-divider { position: absolute; z-index: 2; background: var(--border); }
+.pane-divider-row { width: 5px; margin-left: -2px; cursor: col-resize; }
+.pane-divider-column { height: 5px; margin-top: -2px; cursor: row-resize; }
+.pane-divider:hover { background: var(--accent, #ff8a3d); }
 .terminal-host { height: 100%; padding: 6px 8px; }
 .terminal-host .xterm { height: 100%; }
 
