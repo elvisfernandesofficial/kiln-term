@@ -36,7 +36,20 @@ Then:
 1. Open the repo's **Actions** tab and watch the `release` run. All four jobs (Linux, Windows, macOS arm64, macOS Intel) take roughly 10 to 20 minutes. If one fails, read the log and fix on `main`; then delete the tag (`git push origin :refs/tags/v0.1.0` and `git tag -d v0.1.0`), reset the release commit if needed, and release again.
 2. When the run is green, open **Releases**. You will see a **Draft** named "Kiln Terminal v0.1.0" with the installers attached (`.msi` and `.exe` for Windows, `.dmg` for macOS, `.AppImage` and `.deb` for Linux).
 3. **Test before you publish.** Download the Windows installer and the build for your own machine, install, and try: open a workspace, add tabs, `cd` somewhere, quit, relaunch and check the tab reopens in that directory. Windows and PowerShell are the least tested parts.
-4. Edit the draft: paste the relevant part of `CHANGELOG.md` **below** the existing "Unsigned beta: security warnings are expected" note (it is added automatically by `release.yml`; double check it is still there and still accurate, and remove it only once installers are signed). Keep "Set as a pre-release" ticked, then click **Publish release**.
+4. Check the draft also has `SHA256SUMS` (made by the `checksums` job, which runs after all four builds; `SHA256SUMS.minisig` appears too once signing is set up below). Quick check on your machine: download `SHA256SUMS` and the installer, then `Get-FileHash` / `sha256sum -c` as in the README's "Verify your download".
+5. Edit the draft: paste the relevant part of `CHANGELOG.md` **below** the existing "Unsigned beta: security warnings are expected" note (it is added automatically by `release.yml`; double check it is still there and still accurate, and remove it only once installers are signed). Keep "Set as a pre-release" ticked, then click **Publish release**.
+
+## Checksums and signatures
+
+The `checksums` job in `release.yml` lists every installer's SHA-256 in `SHA256SUMS` and uploads it to the draft release. It needs nothing from you. Users verify with the steps in the README ("Verify your download"; the same text is in the release body). This only proves the file is intact and is what we built. It does **not** remove SmartScreen or Gatekeeper warnings; only code signing does (issue #21).
+
+**Optional Minisign signature (later).** A signature proves `SHA256SUMS` itself came from you. To turn it on:
+1. Install Minisign and run `minisign -G -W -p docs/minisign.pub -s minisign.key` (`-W` means no password, which CI needs).
+2. Commit `docs/minisign.pub` (the public half, safe to share). **Never commit `minisign.key`.**
+3. Repo Settings, Secrets and variables, Actions, New repository secret, name `MINISIGN_KEY`, value = the full text of `minisign.key`. Then delete the local key file or keep it in a password manager.
+Until the secret exists the signing step is skipped; releases still get `SHA256SUMS`.
+
+**Testing the checksums job without a tag.** Tags are pushed by you, so test with a manual run: Actions, `release`, *Run workflow*, pick `main`. It builds from the branch name as the tag and creates a **draft** release called "Kiln Terminal main"; check it has `SHA256SUMS`, then delete that draft (and nothing public is touched). Or just release v0.1.2 normally and check the draft before publishing.
 
 ## Heads-up for users (unsigned builds)
 

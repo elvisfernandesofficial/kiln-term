@@ -1,6 +1,8 @@
 name: release
 
 # The release body repeats docs/unsigned-warning.md; keep them in sync.
+# After all builds, the `checksums` job attaches SHA256SUMS (and SHA256SUMS.minisig when
+# the MINISIGN_KEY secret exists) to the same draft release.
 # Builds installers for Windows (.msi/.exe), macOS (.dmg) and Linux (.AppImage/.deb)
 # when a version tag like v0.1.0 is pushed. Can also be run manually.
 on:
@@ -89,6 +91,70 @@ jobs:
             > - AppImage: `chmod +x Kiln*Terminal*.AppImage`, then run it.
             > - .deb: `sudo apt install ./Kiln*Terminal*.deb` (or `sudo dpkg -i`).
             > - There is normally no signature warning on Linux.
+            >
+            > **Verify your download**
+            > `SHA256SUMS` (attached below) lists the SHA-256 checksum of every installer. Checksums prove the file is intact; they do not remove the warnings above.
+            > - Windows PowerShell: `Get-FileHash .\<installer> -Algorithm SHA256` (or `certutil -hashfile <installer> SHA256`) and compare with the matching line in `SHA256SUMS`.
+            > - macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`
+            > - Linux: `sha256sum -c SHA256SUMS --ignore-missing`
           releaseDraft: true
           prerelease: true
           args: ${{ matrix.args }}
+
+  # Runs once, after every platform build succeeded. Works on the draft release the
+  # build jobs created: downloads every asset, writes SHA256SUMS, uploads it back.
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      # Optional. Secrets cannot be tested in `if:` directly, so pass it via env.
+      MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+    steps:
+      - name: Find the release
+        id: rel
+        run: |
+          # Draft releases are not found by tag, so list releases and match the tag name.
+          id=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -n1)
+          if [ -z "$id" ]; then echo "No release for $TAG (app not built yet?), nothing to do."; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Download assets and write SHA256SUMS
+        if: steps.rel.outputs.found == 'true'
+        run: |
+          mkdir -p assets
+          gh api "repos/$GH_REPO/releases/${{ steps.rel.outputs.id }}/assets?per_page=100" \
+            --jq '.[] | select(.name | startswith("SHA256SUMS") | not) | "\(.id) \(.name)"' > list.txt
+          [ -s list.txt ] || { echo "Release has no assets"; exit 1; }
+          while read -r aid name; do
+            gh api -H "Accept: application/octet-stream" "repos/$GH_REPO/releases/assets/$aid" > "assets/$name"
+          done < list.txt
+          (cd assets && sha256sum -- * > ../SHA256SUMS)
+          cat SHA256SUMS
+          # Self-check: the file must verify against the downloaded assets.
+          (cd assets && sha256sum -c ../SHA256SUMS)
+
+      - name: Sign SHA256SUMS with Minisign (only if MINISIGN_KEY is set)
+        if: steps.rel.outputs.found == 'true' && env.MINISIGN_KEY != ''
+        run: |
+          sudo apt-get update && sudo apt-get install -y minisign
+          printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/minisign.key"
+          # The key must be created without a password (minisign -G -W); see RELEASING.md.
+          minisign -S -s "$RUNNER_TEMP/minisign.key" -m SHA256SUMS -x SHA256SUMS.minisig
+          rm -f "$RUNNER_TEMP/minisign.key"
+
+      - name: Upload to the draft release
+        if: steps.rel.outputs.found == 'true'
+        run: |
+          rid='${{ steps.rel.outputs.id }}'
+          for f in SHA256SUMS SHA256SUMS.minisig; do
+            [ -f "$f" ] || continue
+            # Re-runs: remove an older copy first.
+            old=$(gh api "repos/$GH_REPO/releases/$rid/assets?per_page=100" --jq ".[] | select(.name==\"$f\") | .id")
+            [ -z "$old" ] || gh api -X DELETE "repos/$GH_REPO/releases/assets/$old"
+            gh api -X POST -H "Content-Type: text/plain" --input "$f" \
+              "https://uploads.github.com/repos/$GH_REPO/releases/$rid/assets?name=$f"
+          done
