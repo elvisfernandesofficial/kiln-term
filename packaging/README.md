@@ -30,11 +30,11 @@ Package id: `ElvisFernandes.KilnTerminal`. Install command once accepted: `winge
 
 On your Windows PC, in PowerShell, in the repo folder:
 
-1. Check the manifests locally: `winget validate --manifest packaging\winget\manifests\e\ElvisFernandes\KilnTerminal\0.1.3`
-2. Test-install them (needs a one-time `winget settings --enable LocalManifestFiles`, run as administrator): `winget install --manifest packaging\winget\manifests\e\ElvisFernandes\KilnTerminal\0.1.3`. Check Kiln opens, then remove it with `winget uninstall ElvisFernandes.KilnTerminal`.
+1. Check the manifests locally: `winget validate --manifest packaging\winget\manifests\e\ElvisFernandes\KilnTerminal\0.1.6`
+2. Test-install them (needs a one-time `winget settings --enable LocalManifestFiles`, run as administrator): `winget install --manifest packaging\winget\manifests\e\ElvisFernandes\KilnTerminal\0.1.6`. Check Kiln opens, then remove it with `winget uninstall ElvisFernandes.KilnTerminal`.
 3. Fork [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs): open it, click **Fork**, then **Create fork**.
-4. In your fork, click **Add file**, **Upload files**, and drag in the folder `manifests` from `packaging\winget` (it must end up as `manifests/e/ElvisFernandes/KilnTerminal/0.1.3/` with the three `.yaml` files). Click **Commit changes**, choose **Create a new branch**, **Propose changes**, then **Create pull request**.
-5. Title the PR `New package: ElvisFernandes.KilnTerminal version 0.1.3`. Tick the checklist boxes in the PR template honestly.
+4. In your fork, click **Add file**, **Upload files**, and drag in the folder `manifests` from `packaging\winget` (it must end up as `manifests/e/ElvisFernandes/KilnTerminal/0.1.6/` with the three `.yaml` files). Click **Commit changes**, choose **Create a new branch**, **Propose changes**, then **Create pull request**.
+5. Title the PR `New package: ElvisFernandes.KilnTerminal version 0.1.6`. Tick the checklist boxes in the PR template honestly.
 6. A bot runs validation (a few hours). Fix anything it reports by pushing to the same branch. A Microsoft moderator then merges it.
 
 Alternative that does steps 3 to 5 for you: install [wingetcreate](https://github.com/microsoft/winget-create) (`winget install wingetcreate`) and run `wingetcreate submit <manifest folder> --token <PAT>`.
