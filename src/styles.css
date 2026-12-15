@@ -170,3 +170,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .icon-custom button:enabled:hover { border-color: var(--accent); color: var(--accent); }
 .icon-custom button:disabled, .icon-actions .link:disabled { opacity: .5; cursor: default; }
 .icon-actions { margin-top: 10px; }
+
+.update-banner { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: color-mix(in srgb, var(--accent) 16%, transparent); border-bottom: 1px solid var(--accent); color: var(--fg); font-size: 12px; }
+.update-banner span { flex: 1; }
+.update-banner progress { width: 160px; }
+.release-notes { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; font: inherit; font-size: 12px; margin: 0; }

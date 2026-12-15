@@ -44,6 +44,10 @@ Get-FileHash "Kiln Terminal_0.1.1_x64_en-US.msi" -Algorithm SHA256
 
 You should see `OK` next to your file. Replace the example file name with the one you downloaded. If a release also has `SHA256SUMS.minisig`, you can check that the checksum file itself is ours with [Minisign](https://jedisct1.github.io/minisign/): `minisign -Vm SHA256SUMS -P <public key>` (the public key is published in `docs/minisign.pub` once signing is switched on).
 
+## Updates
+
+From the first version with this feature onward, Kiln checks GitHub for new releases and shows a small banner: **Update and restart**, **Later** or **Release notes**. It never restarts on its own and asks before closing your terminals. Turn the check off in Settings ("Check for updates automatically"), or check by hand with **Check for updates…** in the command palette. Older versions without this feature need one manual install.
+
 ## Using Kiln
 
 - **Workspaces** group related terminals. Create one with `Mod+Shift+N`, switch with `Mod+Shift+]` / `Mod+Shift+[`. They are saved automatically.

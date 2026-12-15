@@ -5,10 +5,13 @@ mod log;
 mod pty;
 mod shells;
 mod store;
+mod updates;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             log::init(app.handle());
             Ok(())
@@ -28,6 +31,7 @@ pub fn run() {
             log::debug_log_path,
             store::state_load,
             store::state_save,
+            updates::updates_enabled,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kiln");

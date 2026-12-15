@@ -7,10 +7,11 @@ interface Props {
   settings: Settings;
   shells: ShellInfo[];
   onChange: (patch: Partial<Settings>) => void;
+  onCheckUpdates: () => void;
   onClose: () => void;
 }
 
-export function SettingsModal({ settings, shells, onChange, onClose }: Props) {
+export function SettingsModal({ settings, shells, onChange, onCheckUpdates, onClose }: Props) {
   const [recording, setRecording] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,6 +74,14 @@ export function SettingsModal({ settings, shells, onChange, onClose }: Props) {
               onChange={(e) => onChange({ startupOnRestore: e.target.checked })}
             />
           </label>
+          <label className="row">
+            <span>Check for updates automatically</span>
+            <input type="checkbox" checked={settings.autoUpdate} onChange={(e) => onChange({ autoUpdate: e.target.checked })} />
+          </label>
+          <div className="row">
+            <span>Updates</span>
+            <button className="btn" onClick={onCheckUpdates}>Check now</button>
+          </div>
           <label className="row">
             <span>Font size</span>
             <input

@@ -5,7 +5,7 @@ import type { Workspace } from "./state";
 import { leaves } from "./panes";
 import { shellName, type ShellInfo } from "./shells";
 
-function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode }) {
+export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -190,6 +190,36 @@ export function StartupReview({ workspace, onAllow, onRemove, onClose }: { works
           <CommandList entries={entries} />
         </>
       )}
+    </Modal>
+  );
+}
+
+/** Asks before restarting, because restarting stops every program running in a terminal. */
+export function RestartDialog({ version, terminals, onRestart, onClose }: { version: string; terminals: number; onRestart: () => void; onClose: () => void }) {
+  return (
+    <Modal
+      title={`Restart to install ${version}?`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>Not now</button>
+          <button className="btn primary" onClick={onRestart}>Restart and update</button>
+        </>
+      }
+    >
+      <p>
+        Kiln Terminal will close and reopen. {terminals > 0 && <>Your {terminals === 1 ? "open terminal" : `${terminals} open terminals`} will be closed, so any program still running in {terminals === 1 ? "it" : "them"} (a build, a server, an editor, an SSH session) will stop. </>}
+        Finish or save that work first if you need to.
+      </p>
+      <p className="muted">Your workspaces, tabs, splits and folders are restored when Kiln reopens.</p>
+    </Modal>
+  );
+}
+
+export function ReleaseNotesDialog({ version, notes, onClose }: { version: string; notes: string; onClose: () => void }) {
+  return (
+    <Modal title={`What's new in ${version}`} onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
+      <pre className="release-notes">{notes.trim() || "No release notes were provided for this version."}</pre>
     </Modal>
   );
 }
