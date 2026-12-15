@@ -167,6 +167,31 @@ describe("split panes", () => {
     expect((tab(s).root as { ratio: number }).ratio).toBe(0.3);
   });
 
+  it("closes a specific pane by id without moving focus, and ignores unknown ids", () => {
+    let s = initialState();
+    const a = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    const b = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/split", dir: "column" });
+    const c = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/close", id: b });
+    expect(leaves(tab(s).root).map((l) => l.id)).toEqual([a, c]);
+    expect(tab(s).focusedPane).toBe(c);
+    expect(reducer(s, { type: "pane/close", id: "nope" })).toBe(s);
+    s = reducer(s, { type: "pane/close", id: c });
+    expect(tab(s).focusedPane).toBe(a);
+    expect(tab(s).root.kind).toBe("leaf");
+  });
+
+  it("splits a specific pane by id", () => {
+    let s = initialState();
+    const a = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    s = reducer(s, { type: "pane/split", dir: "column", id: a });
+    expect(leaves(tab(s).root)).toHaveLength(3);
+    expect(tab(s).focusedPane).not.toBe(a);
+  });
+
   it("closes a pane, refocusing a neighbour; closing the last pane closes the tab", () => {
     let s = initialState();
     const a = tab(s).focusedPane;

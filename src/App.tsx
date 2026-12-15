@@ -224,6 +224,12 @@ function Main({ initial }: { initial: AppState }) {
                       onFocusPane={(id) => dispatch({ type: "pane/focus", id })}
                       onCwd={(id, cwd) => dispatch({ type: "pane/cwd", id, cwd })}
                       onResize={(splitId, ratio) => dispatch({ type: "pane/resize", splitId, ratio })}
+                      onSplit={(id, dir) => dispatch({ type: "pane/split", dir, id })}
+                      onClosePane={(id) => {
+                        dispatch({ type: "pane/close", id });
+                        focusTerminal();
+                      }}
+                      openMenu={openMenu}
                     />
                   </div>
                 ))}

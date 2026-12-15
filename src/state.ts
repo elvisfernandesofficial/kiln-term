@@ -50,7 +50,7 @@ export type Action =
   | { type: "tab/closeOthers"; id: string }
   | { type: "tab/color"; id: string; color?: string }
   | { type: "tab/reorder"; from: number; to: number }
-  | { type: "pane/split"; dir: SplitDir; shell?: string }
+  | { type: "pane/split"; dir: SplitDir; shell?: string; id?: string }
   | { type: "pane/close"; id?: string }
   | { type: "pane/focus"; id: string }
   | { type: "pane/focusDir"; dir: FocusDir }
@@ -291,7 +291,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, settings: sanitizeSettings({ ...state.settings, ...action.patch }) };
     case "pane/split":
       return updateActiveTab(state, (t) => {
-        const src = findLeaf(t.root, t.focusedPane);
+        const src = findLeaf(t.root, action.id ?? t.focusedPane);
         if (!src) return t;
         // A new pane runs the shell asked for, else the same shell as the pane it splits.
         const fresh: Leaf = { kind: "leaf", id: uid(), cwd: src.cwd ?? t.cwd, shell: action.shell ?? src.shell };
@@ -302,6 +302,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
       if (!tab) return state;
       const id = action.id ?? tab.focusedPane;
+      if (!findLeaf(tab.root, id)) return state;
       if (leaves(tab.root).length <= 1) return reducer(state, { type: "tab/close", id: tab.id });
       return updateActiveTab(state, (t) => {
         const order = leaves(t.root).map((l) => l.id);
