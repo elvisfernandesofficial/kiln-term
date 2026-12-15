@@ -48,7 +48,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIwQ0EzNDhENTJBNUZFNTQKUldSVS9xVlNqVFRLSUJ0K2dFZThlU0c2bFdoeTJlbUJ3M2hJMFpIUGppN1ZoRGE0SStrZ0RacWkK",
       "endpoints": [
         "https://github.com/elvisfernandesofficial/kiln-term/releases/latest/download/latest.json"
       ],

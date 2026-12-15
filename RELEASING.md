@@ -53,7 +53,7 @@ This uses a **separate, free update-signing key**, not OS code signing (SmartScr
    ```
    (macOS/Linux: `-w ~/.tauri/kiln.key`.) It asks for a password; choose one and save it in your password manager. It creates two files: `kiln.key` (the **private** key) and `kiln.key.pub` (the **public** key).
 2. **Back up `kiln.key` and the password** somewhere safe (password manager, encrypted backup). **If you lose either one, nobody who already installed Kiln can ever update again; they would have to download a new installer by hand.** Never commit `kiln.key` or paste it anywhere public.
-3. **Put the public key in the app.** Open `kiln.key.pub`, copy the whole text (one long line), and in `src-tauri/tauri.conf.json` replace `REPLACE_WITH_UPDATER_PUBLIC_KEY` with it. The public key is safe to commit. Put that change through a PR (or tell me and I will do it for you).
+3. **Put the public key in the app.** Done: the public key is committed in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). Only the first release built *after* that commit can self-update; earlier installs must be reinstalled by hand once.
 4. **Add two GitHub secrets**: repo Settings, Secrets and variables, Actions, New repository secret.
    - `TAURI_SIGNING_PRIVATE_KEY`: the **full contents** of `kiln.key` (PowerShell: `Get-Content $HOME\.tauri\kiln.key -Raw | Set-Clipboard`, then paste).
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password from step 1.
