@@ -36,6 +36,8 @@ export interface Settings {
   themeId: string;
   fontSize: number;
   sidebarVisible: boolean;
+  /** Shell id used for new terminals; unset means the system default. */
+  defaultShell?: string;
   /** Overrides by action id; an empty string means "unbound". */
   keybindings: Record<string, string>;
 }
@@ -61,6 +63,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     themeId: themes.some((t) => t.id === r.themeId) ? (r.themeId as string) : d.themeId,
     fontSize: typeof r.fontSize === "number" ? Math.min(32, Math.max(8, Math.round(r.fontSize))) : d.fontSize,
     sidebarVisible: typeof r.sidebarVisible === "boolean" ? r.sidebarVisible : d.sidebarVisible,
+    defaultShell: typeof r.defaultShell === "string" && r.defaultShell && r.defaultShell.length < 512 ? r.defaultShell : undefined,
     keybindings,
   };
 }

@@ -202,3 +202,58 @@ describe("split panes", () => {
     expect(leaves(copy.root).some((l) => l.id === copy.focusedPane)).toBe(true);
   });
 });
+
+describe("shell per terminal", () => {
+  const shellOf = (t: { root: Parameters<typeof leaves>[0]; focusedPane: string }) =>
+    leaves(t.root).find((l) => l.id === t.focusedPane)?.shell;
+
+  it("uses the requested shell, else the default shell setting", () => {
+    let s = initialState();
+    const tabs = () => s.workspaces[0].tabs;
+    s = reducer(s, { type: "tab/add", shell: "wsl:Ubuntu" });
+    expect(shellOf(tabs()[1])).toBe("wsl:Ubuntu");
+    s = reducer(s, { type: "tab/add" });
+    expect(shellOf(tabs()[2])).toBeUndefined();
+    s = reducer(s, { type: "settings/update", patch: { defaultShell: "pwsh" } });
+    s = reducer(s, { type: "tab/add" });
+    expect(shellOf(tabs()[3])).toBe("pwsh");
+    s = reducer(s, { type: "tab/add", shell: "cmd", cwd: "C:/work" });
+    expect(shellOf(tabs()[4])).toBe("cmd");
+    expect(tabs()[4].cwd).toBe("C:/work");
+  });
+
+  it("splits into the same shell, or the one asked for", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", shell: "gitbash" });
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    s = reducer(s, { type: "pane/split", dir: "column", shell: "cmd" });
+    const t = s.workspaces[0].tabs[1];
+    expect(leaves(t.root).map((l) => l.shell)).toEqual(["gitbash", "gitbash", "cmd"]);
+  });
+
+  it("keeps shells when duplicating tabs and workspaces", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", shell: "gitbash" });
+    s = reducer(s, { type: "tab/duplicate", id: s.workspaces[0].activeTabId });
+    const count = (w: (typeof s.workspaces)[number]) =>
+      w.tabs.flatMap((t) => leaves(t.root)).filter((l) => l.shell === "gitbash").length;
+    expect(count(s.workspaces[0])).toBe(2);
+    s = reducer(s, { type: "workspace/duplicate", id: s.workspaces[0].id });
+    expect(count(s.workspaces[1])).toBe(2);
+  });
+
+  it("persists shells and repairs junk", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", shell: "wsl:Debian" });
+    s = reducer(s, { type: "settings/update", patch: { defaultShell: "/bin/zsh" } });
+    const back = sanitize(JSON.parse(JSON.stringify(s)))!;
+    expect(shellOf(back.workspaces[0].tabs[1])).toBe("wsl:Debian");
+    expect(back.settings.defaultShell).toBe("/bin/zsh");
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.workspaces[0].tabs[1].root.shell = 42;
+    raw.settings.defaultShell = "";
+    const fixed = sanitize(raw)!;
+    expect(shellOf(fixed.workspaces[0].tabs[1])).toBeUndefined();
+    expect(fixed.settings.defaultShell).toBeUndefined();
+  });
+});

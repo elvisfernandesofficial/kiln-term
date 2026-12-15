@@ -7,6 +7,8 @@ interface Props {
   focusedPane: string;
   themeId: string;
   fontSize: number;
+  /** Shell for panes that have none of their own. */
+  defaultShell?: string;
   isAppShortcut: (e: KeyboardEvent) => boolean;
   /** Whether this tab is on screen. */
   active: boolean;
@@ -22,7 +24,7 @@ const pct = (n: number) => `${n * 100}%`;
  * positioned terminals (keyed by pane id) so that splitting or closing a pane
  * never remounts, and therefore never restarts, the other shells.
  */
-export function PaneArea({ root, focusedPane, themeId, fontSize, isAppShortcut, active, onFocusPane, onCwd, onResize }: Props) {
+export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const layout = computeLayout(root);
   const all = leaves(root);
@@ -65,6 +67,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, isAppShortcut, 
               themeId={themeId}
               fontSize={fontSize}
               isAppShortcut={isAppShortcut}
+              shell={l.shell ?? defaultShell}
               cwd={l.cwd}
               active={active}
               focused={l.id === focusedPane}

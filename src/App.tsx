@@ -13,6 +13,7 @@ import { ACTIONS, actionForEvent, bindingFor, displayCombo } from "./settings";
 import { applyUiTheme, getTheme, themes } from "./themes";
 import { getTerminal } from "./registry";
 import { COLORS } from "./colors";
+import { loadShells, type ShellInfo } from "./shells";
 
 type Overlay = "palette" | "history" | "settings" | null;
 
@@ -42,6 +43,10 @@ function Main({ initial }: { initial: AppState }) {
   }, []);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [history, setHistory] = useState<string[]>([]);
+  const [shells, setShells] = useState<ShellInfo[]>([]);
+  useEffect(() => {
+    void loadShells().then((l) => setShells(l.shells));
+  }, []);
   const latest = useRef(state);
   latest.current = state;
 
@@ -149,6 +154,10 @@ function Main({ initial }: { initial: AppState }) {
       run: () => runAction(a.id),
     }));
     items.push({ id: "ws.rename", title: "Rename current workspace", run: () => setRenamingWs(active.id) });
+    for (const sh of shells) {
+      items.push({ id: `newshell:${sh.id}`, title: `New terminal with: ${sh.name}`, run: () => dispatch({ type: "tab/add", shell: sh.id }) });
+      items.push({ id: `splitshell:${sh.id}`, title: `Split pane right with: ${sh.name}`, run: () => dispatch({ type: "pane/split", dir: "row", shell: sh.id }) });
+    }
     items.push({ id: "tab.duplicate", title: "Duplicate current tab", run: () => dispatch({ type: "tab/duplicate", id: active.activeTabId }) });
     items.push({ id: "tab.closeOthers", title: "Close other tabs", run: () => dispatch({ type: "tab/closeOthers", id: active.activeTabId }) });
     for (const c of COLORS) {
@@ -169,7 +178,7 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `theme:${t.id}`, title: `Theme: ${t.name}`, run: () => dispatch({ type: "settings/update", patch: { themeId: t.id } }) });
     }
     return items;
-  }, [settings, state.workspaces, active, runAction]);
+  }, [settings, state.workspaces, active, runAction, shells]);
 
   const historyItems = useMemo<PaletteItem[]>(
     () =>
@@ -187,7 +196,7 @@ function Main({ initial }: { initial: AppState }) {
     <div className="app">
       {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} />
         <div className="terminals">
           {findOpen && (
             <FindBar
@@ -209,6 +218,7 @@ function Main({ initial }: { initial: AppState }) {
                       focusedPane={t.focusedPane}
                       themeId={settings.themeId}
                       fontSize={settings.fontSize}
+                      defaultShell={settings.defaultShell}
                       isAppShortcut={isAppShortcut}
                       active={w.id === active.id && t.id === w.activeTabId && overlay === null && renamingTab === null && renamingWs === null}
                       onFocusPane={(id) => dispatch({ type: "pane/focus", id })}
@@ -233,6 +243,7 @@ function Main({ initial }: { initial: AppState }) {
       {overlay === "settings" && (
         <SettingsModal
           settings={settings}
+          shells={shells}
           onChange={(patch) => dispatch({ type: "settings/update", patch })}
           onClose={closeOverlay}
         />

@@ -42,6 +42,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tab-close:hover { background: var(--border); color: var(--fg); }
 .tab-add { padding: 0 14px; font-size: 18px; color: var(--dim); }
 .tab-add:hover { color: var(--accent); }
+.tab-add-shell { padding: 0 8px 0 0; font-size: 11px; color: var(--dim); }
+.tab-add-shell:hover { color: var(--accent); }
+.menu-label { padding: 4px 12px 2px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
 
 .terminals { flex: 1; min-height: 0; position: relative; }
 .workspace-pane, .tab-pane { position: absolute; inset: 0; }

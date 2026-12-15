@@ -3,6 +3,8 @@ import type { Action, Tab } from "./state";
 import { EditableText } from "./EditableText";
 import { colorHex } from "./colors";
 import type { MenuItem } from "./ContextMenu";
+import { shellName, type ShellInfo } from "./shells";
+import { findLeaf } from "./panes";
 
 interface Props {
   tabs: Tab[];
@@ -11,9 +13,17 @@ interface Props {
   renaming: string | null;
   setRenaming: (id: string | null) => void;
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
+  shells: ShellInfo[];
 }
 
-export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu }: Props) {
+export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells }: Props) {
+  const newWith = (cwd?: string): MenuItem[] =>
+    shells.length < 2
+      ? []
+      : [
+          { kind: "label", text: "New terminal with" },
+          ...shells.map((s): MenuItem => ({ kind: "item", label: s.name, run: () => dispatch({ type: "tab/add", shell: s.id, cwd }) })),
+        ];
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
   return (
@@ -34,10 +44,12 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
           onAuxClick={(e) => e.button === 1 && dispatch({ type: "tab/close", id: t.id })}
           style={t.color ? ({ "--tab-color": colorHex(t.color) } as React.CSSProperties) : undefined}
           data-color={t.color}
+          title={[shellName(shells, findLeaf(t.root, t.focusedPane)?.shell), t.cwd].filter(Boolean).join(" · ") || undefined}
           onContextMenu={(e) =>
             openMenu(e, [
               { kind: "item", label: "Rename", run: () => setRenaming(t.id) },
               { kind: "item", label: "Duplicate", run: () => dispatch({ type: "tab/duplicate", id: t.id }) },
+              ...(shells.length > 1 ? [{ kind: "separator" } as MenuItem, ...newWith(t.cwd)] : []),
               { kind: "separator" },
               { kind: "colors", current: t.color, onPick: (color) => dispatch({ type: "tab/color", id: t.id, color }) },
               { kind: "separator" },
@@ -64,9 +76,19 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
           </button>
         </div>
       ))}
-      <button className="tab-add" title="New tab (Ctrl+Shift+T)" onClick={() => dispatch({ type: "tab/add" })}>
+      <button
+        className="tab-add"
+        title="New tab (Ctrl+Shift+T)"
+        onClick={() => dispatch({ type: "tab/add" })}
+        onContextMenu={(e) => shells.length > 1 && openMenu(e, newWith())}
+      >
         +
       </button>
+      {shells.length > 1 && (
+        <button className="tab-add-shell" title="New terminal with…" onClick={(e) => openMenu(e, newWith())}>
+          ▾
+        </button>
+      )}
     </div>
   );
 }

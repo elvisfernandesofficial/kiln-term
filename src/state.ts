@@ -42,7 +42,7 @@ export type Action =
   | { type: "workspace/switch"; id: string }
   | { type: "workspace/color"; id: string; color?: string }
   | { type: "workspace/reorder"; from: number; to: number }
-  | { type: "tab/add"; cwd?: string }
+  | { type: "tab/add"; cwd?: string; shell?: string }
   | { type: "tab/close"; id: string }
   | { type: "tab/select"; id: string }
   | { type: "tab/rename"; id: string; title: string }
@@ -50,7 +50,7 @@ export type Action =
   | { type: "tab/closeOthers"; id: string }
   | { type: "tab/color"; id: string; color?: string }
   | { type: "tab/reorder"; from: number; to: number }
-  | { type: "pane/split"; dir: SplitDir }
+  | { type: "pane/split"; dir: SplitDir; shell?: string }
   | { type: "pane/close"; id?: string }
   | { type: "pane/focus"; id: string }
   | { type: "pane/focusDir"; dir: FocusDir }
@@ -61,8 +61,8 @@ export type Action =
 export const uid = (): string =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
-export function newTab(title = "Terminal", cwd?: string): Tab {
-  const leaf: Leaf = { kind: "leaf", id: uid(), cwd };
+export function newTab(title = "Terminal", cwd?: string, shell?: string): Tab {
+  const leaf: Leaf = { kind: "leaf", id: uid(), cwd, shell };
   return { id: uid(), title, cwd, root: leaf, focusedPane: leaf.id };
 }
 
@@ -242,7 +242,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return updateActive(state, (w) => {
         // New tabs open where the current tab is, unless told otherwise.
         const here = w.tabs.find((t) => t.id === w.activeTabId)?.cwd;
-        const tab = newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here);
+        // The shell is the one asked for, else the default shell from settings.
+        const tab = newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here, action.shell ?? state.settings.defaultShell);
         return { ...w, tabs: [...w.tabs, tab], activeTabId: tab.id };
       });
     case "tab/close":
@@ -292,7 +293,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return updateActiveTab(state, (t) => {
         const src = findLeaf(t.root, t.focusedPane);
         if (!src) return t;
-        const fresh: Leaf = { kind: "leaf", id: uid(), cwd: src.cwd ?? t.cwd };
+        // A new pane runs the shell asked for, else the same shell as the pane it splits.
+        const fresh: Leaf = { kind: "leaf", id: uid(), cwd: src.cwd ?? t.cwd, shell: action.shell ?? src.shell };
         return withFocus({ ...t, root: splitLeaf(t.root, src.id, action.dir, fresh, uid()) }, fresh.id);
       });
     case "pane/close": {

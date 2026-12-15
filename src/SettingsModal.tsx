@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { ACTIONS, bindingFor, comboFromEvent, displayCombo, type Settings } from "./settings";
 import { themes } from "./themes";
+import type { ShellInfo } from "./shells";
 
 interface Props {
   settings: Settings;
+  shells: ShellInfo[];
   onChange: (patch: Partial<Settings>) => void;
   onClose: () => void;
 }
 
-export function SettingsModal({ settings, onChange, onClose }: Props) {
+export function SettingsModal({ settings, shells, onChange, onClose }: Props) {
   const [recording, setRecording] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,6 +51,20 @@ export function SettingsModal({ settings, onChange, onClose }: Props) {
               ))}
             </select>
           </label>
+          {shells.length > 0 && (
+            <label className="row">
+              <span>Default shell</span>
+              <select value={settings.defaultShell ?? ""} onChange={(e) => onChange({ defaultShell: e.target.value || undefined })}>
+                <option value="">System default</option>
+                {settings.defaultShell && !shells.some((s) => s.id === settings.defaultShell) && (
+                  <option value={settings.defaultShell}>{settings.defaultShell} (not found)</option>
+                )}
+                {shells.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="row">
             <span>Font size</span>
             <input

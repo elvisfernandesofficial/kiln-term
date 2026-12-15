@@ -8,6 +8,8 @@ export interface Leaf {
   id: string;
   /** Last known working directory of this pane's shell. */
   cwd?: string;
+  /** Shell id (see shells.ts). Unset means the default shell. */
+  shell?: string;
 }
 
 export interface Split {
@@ -100,7 +102,12 @@ export function sanitizeNode(raw: unknown, seen = new Set<string>(), depth = 0):
   if (typeof n.id !== "string" || seen.has(n.id)) return null;
   if (n.kind === "leaf") {
     seen.add(n.id);
-    return { kind: "leaf", id: n.id, cwd: typeof n.cwd === "string" ? n.cwd : undefined };
+    return {
+      kind: "leaf",
+      id: n.id,
+      cwd: typeof n.cwd === "string" ? n.cwd : undefined,
+      shell: typeof n.shell === "string" && n.shell && n.shell.length < 512 ? n.shell : undefined,
+    };
   }
   if (n.kind === "split" && (n.dir === "row" || n.dir === "column")) {
     seen.add(n.id);
