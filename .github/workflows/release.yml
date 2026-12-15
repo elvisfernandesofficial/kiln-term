@@ -1,0 +1,76 @@
+name: release
+
+# Builds installers for Windows (.msi/.exe), macOS (.dmg) and Linux (.AppImage/.deb)
+# when a version tag like v0.1.0 is pushed. Can also be run manually.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+            args: ''
+          - platform: windows-latest
+            args: ''
+          - platform: macos-latest   # Apple Silicon
+            args: '--target aarch64-apple-darwin'
+          - platform: macos-13       # Intel
+            args: '--target x86_64-apple-darwin'
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The app does not exist yet; skip cleanly until src-tauri/ is added.
+      - name: Detect Tauri app
+        id: app
+        shell: bash
+        run: |
+          if [ -f src-tauri/tauri.conf.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No src-tauri yet, skipping build."; fi
+
+      - name: Install Linux dependencies
+        if: steps.app.outputs.present == 'true' && startsWith(matrix.platform, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libgtk-3-dev
+
+      - uses: actions/setup-node@v4
+        if: steps.app.outputs.present == 'true'
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.app.outputs.present == 'true'
+        with:
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        if: steps.app.outputs.present == 'true'
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        if: steps.app.outputs.present == 'true'
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        if: steps.app.outputs.present == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional signing, add these secrets later:
+          # TAURI_SIGNING_PRIVATE_KEY, APPLE_CERTIFICATE, WINDOWS_CERTIFICATE ...
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Kiln ${{ github.ref_name }}'
+          releaseBody: 'See the assets to download and install.'
+          releaseDraft: true
+          prerelease: true
+          args: ${{ matrix.args }}
