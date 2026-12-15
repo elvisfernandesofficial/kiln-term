@@ -1,0 +1,75 @@
+import { useState } from "react";
+import type { Action, Workspace } from "./state";
+import { EditableText } from "./EditableText";
+
+interface Props {
+  workspaces: Workspace[];
+  activeId: string;
+  dispatch: (a: Action) => void;
+}
+
+export function Sidebar({ workspaces, activeId, dispatch }: Props) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-title">Workspaces</div>
+      <div className="workspace-list">
+        {workspaces.map((w, i) => (
+          <div
+            key={w.id}
+            className={`workspace-item${w.id === activeId ? " active" : ""}`}
+            draggable={renaming !== w.id}
+            onDragStart={() => setDragFrom(i)}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={() => {
+              if (dragFrom !== null) dispatch({ type: "workspace/reorder", from: dragFrom, to: i });
+              setDragFrom(null);
+            }}
+            onClick={() => dispatch({ type: "workspace/switch", id: w.id })}
+            onDoubleClick={() => setRenaming(w.id)}
+            onMouseLeave={() => confirmDelete === w.id && setConfirmDelete(null)}
+          >
+            <EditableText
+              value={w.name}
+              editing={renaming === w.id}
+              onCommit={(name) => {
+                dispatch({ type: "workspace/rename", id: w.id, name });
+                setRenaming(null);
+              }}
+              onCancel={() => setRenaming(null)}
+            />
+            <span className="count">{w.tabs.length}</span>
+            <span className="item-actions">
+              <button title="Rename" onClick={(e) => { e.stopPropagation(); setRenaming(w.id); }}>✎</button>
+              <button
+                title="Duplicate"
+                onClick={(e) => { e.stopPropagation(); dispatch({ type: "workspace/duplicate", id: w.id }); }}
+              >
+                ⧉
+              </button>
+              <button
+                className={confirmDelete === w.id ? "danger" : ""}
+                title={confirmDelete === w.id ? "Click again to delete" : "Delete"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (confirmDelete === w.id) {
+                    setConfirmDelete(null);
+                    dispatch({ type: "workspace/delete", id: w.id });
+                  } else setConfirmDelete(w.id);
+                }}
+              >
+                {confirmDelete === w.id ? "Delete?" : "✕"}
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+      <button className="new-workspace" onClick={() => dispatch({ type: "workspace/create" })}>
+        + New workspace
+      </button>
+    </aside>
+  );
+}

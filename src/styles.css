@@ -1,10 +1,49 @@
 :root {
   --bg: #16131a;
+  --bg-2: #1d1923;
+  --bg-3: #272230;
   --fg: #e8e3ee;
+  --dim: #8d8498;
   --accent: #ff8a3d;
+  --border: #2d2836;
 }
+* { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; background: var(--bg); color: var(--fg); }
-body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
-.app { height: 100%; display: flex; flex-direction: column; }
-.terminal-host { flex: 1; min-height: 0; padding: 6px 8px; box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; overflow: hidden; user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+[hidden] { display: none !important; }
+
+.app { height: 100%; display: flex; }
+
+.sidebar { width: 210px; flex: none; background: var(--bg-2); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+.sidebar-title { padding: 12px 14px 8px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.workspace-list { flex: 1; overflow-y: auto; padding: 0 6px; }
+.workspace-item { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 6px; cursor: pointer; border-left: 2px solid transparent; }
+.workspace-item:hover { background: var(--bg-3); }
+.workspace-item.active { background: var(--bg-3); border-left-color: var(--accent); }
+.label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { color: var(--dim); font-size: 11px; }
+.item-actions { display: none; gap: 2px; }
+.workspace-item:hover .item-actions { display: flex; }
+.workspace-item:hover .count { display: none; }
+.item-actions button { padding: 0 4px; border-radius: 4px; color: var(--dim); }
+.item-actions button:hover { color: var(--fg); background: var(--border); }
+.item-actions button.danger { color: #fff; background: #c0392b; }
+.new-workspace { margin: 8px; padding: 8px; border: 1px dashed var(--border); border-radius: 6px; color: var(--dim); }
+.new-workspace:hover { color: var(--accent); border-color: var(--accent); }
+
+.rename-input { flex: 1; min-width: 0; width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 4px; font: inherit; user-select: text; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tabbar { display: flex; align-items: stretch; background: var(--bg-2); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; }
+.tab { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; min-width: 110px; max-width: 220px; cursor: pointer; border-right: 1px solid var(--border); color: var(--dim); }
+.tab.active { background: var(--bg); color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab-close { border-radius: 4px; padding: 0 5px; font-size: 15px; line-height: 1; color: var(--dim); }
+.tab-close:hover { background: var(--border); color: var(--fg); }
+.tab-add { padding: 0 14px; font-size: 18px; color: var(--dim); }
+.tab-add:hover { color: var(--accent); }
+
+.terminals { flex: 1; min-height: 0; position: relative; }
+.workspace-pane, .tab-pane { position: absolute; inset: 0; }
+.terminal-host { height: 100%; padding: 6px 8px; }
 .terminal-host .xterm { height: 100%; }

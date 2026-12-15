@@ -1,4 +1,5 @@
 mod pty;
+mod store;
 
 pub fn run() {
     tauri::Builder::default()
@@ -8,6 +9,8 @@ pub fn run() {
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
+            store::state_load,
+            store::state_save,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kiln");
