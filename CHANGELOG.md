@@ -2,4 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.1](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.0...v0.1.1) (2026-12-15)
+
+### Features
+
+* choose a shell per terminal (PowerShell, cmd, Git Bash, WSL, zsh/bash/fish) ([#36](https://github.com/elvisfernandesofficial/kiln-term/issues/36)) ([9ab6f79](https://github.com/elvisfernandesofficial/kiln-term/commit/9ab6f79b8b037c1921bacdc7424e34dd7addc76c)), closes [#17](https://github.com/elvisfernandesofficial/kiln-term/issues/17)
+* close/split buttons and context menu on split panes ([#38](https://github.com/elvisfernandesofficial/kiln-term/issues/38)) ([b015942](https://github.com/elvisfernandesofficial/kiln-term/commit/b015942e65c04d562dd70478d4149a8cfce3e759)), closes [#37](https://github.com/elvisfernandesofficial/kiln-term/issues/37)
+* split panes with draggable dividers, per-pane cwd and persistence ([#33](https://github.com/elvisfernandesofficial/kiln-term/issues/33)) ([b51a2e5](https://github.com/elvisfernandesofficial/kiln-term/commit/b51a2e5e0025b8c13aaeac963d5cd23bf5bcad01))
+
+### Bug Fixes
+
+* blank split panes after relaunch ([#53](https://github.com/elvisfernandesofficial/kiln-term/issues/53)) ([0e26f3f](https://github.com/elvisfernandesofficial/kiln-term/commit/0e26f3faced706aac7a28c2a10e71fd4081167a9)), closes [#52](https://github.com/elvisfernandesofficial/kiln-term/issues/52)
+* Git Bash args (--rcfile must precede -i), add spawn arg tests ([#46](https://github.com/elvisfernandesofficial/kiln-term/issues/46)) ([d92a65a](https://github.com/elvisfernandesofficial/kiln-term/commit/d92a65a3571a9b8de919d650bc55ffad9a29ac03)), closes [#45](https://github.com/elvisfernandesofficial/kiln-term/issues/45)
+* keep last directory safe, fall back to parent or home, avoid blank panes, add debug log ([#48](https://github.com/elvisfernandesofficial/kiln-term/issues/48)) ([047db01](https://github.com/elvisfernandesofficial/kiln-term/commit/047db012827612ca50a09de218d8691f2645d85a)), closes [#47](https://github.com/elvisfernandesofficial/kiln-term/issues/47)
+
 ## 0.1.0 (2026-12-15)
