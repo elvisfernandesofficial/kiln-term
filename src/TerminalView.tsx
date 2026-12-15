@@ -7,13 +7,18 @@ import { spawnPty, type PtyHandle } from "./pty";
 import { kilnDark } from "./themes";
 
 interface Props {
+  /** Directory to start in. Only read when the terminal first mounts. */
   cwd?: string;
   active: boolean;
 }
 
+// App-level shortcuts must reach the window handler instead of the shell.
+const APP_SHORTCUT = /^[twn]$/i;
+
 export function TerminalView({ cwd, active }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
 
   useEffect(() => {
     const el = host.current!;
@@ -28,9 +33,14 @@ export function TerminalView({ cwd, active }: Props) {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new WebLinksAddon());
+    term.attachCustomKeyEventHandler((e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      return !(mod && e.shiftKey && APP_SHORTCUT.test(e.key));
+    });
     term.open(el);
-    fit.fit();
+    if (el.offsetParent !== null) fit.fit();
     termRef.current = term;
+    fitRef.current = fit;
 
     let pty: PtyHandle | null = null;
     let disposed = false;
@@ -40,7 +50,8 @@ export function TerminalView({ cwd, active }: Props) {
       rows: term.rows,
       cwd,
       onData: (bytes) => term.write(bytes),
-      onExit: (code) => term.write(`\r\n\x1b[2m[process exited${code != null ? ` with code ${code}` : ""}]\x1b[0m\r\n`),
+      onExit: (code) =>
+        term.write(`\r\n\x1b[2m[process exited${code != null ? ` with code ${code}` : ""}]\x1b[0m\r\n`),
     })
       .then((h) => {
         if (disposed) {
@@ -67,12 +78,18 @@ export function TerminalView({ cwd, active }: Props) {
       void pty?.kill();
       term.dispose();
       termRef.current = null;
+      fitRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (active) termRef.current?.focus();
+    if (!active) return;
+    const id = requestAnimationFrame(() => {
+      fitRef.current?.fit();
+      termRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(id);
   }, [active]);
 
   return <div className="terminal-host" ref={host} />;
