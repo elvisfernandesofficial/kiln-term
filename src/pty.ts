@@ -1,0 +1,49 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+type PtyEvent =
+  | { kind: "data"; data: string }
+  | { kind: "exit"; code: number | null };
+
+export interface PtyHandle {
+  id: string;
+  write(data: string): Promise<void>;
+  resize(cols: number, rows: number): Promise<void>;
+  kill(): Promise<void>;
+}
+
+export interface SpawnOptions {
+  cols: number;
+  rows: number;
+  cwd?: string;
+  shell?: string;
+  onData: (bytes: Uint8Array) => void;
+  onExit: (code: number | null) => void;
+}
+
+function decode(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function spawnPty(opts: SpawnOptions): Promise<PtyHandle> {
+  const onEvent = new Channel<PtyEvent>();
+  onEvent.onmessage = (ev) => {
+    if (ev.kind === "data") opts.onData(decode(ev.data));
+    else opts.onExit(ev.code);
+  };
+  const id = await invoke<string>("pty_spawn", {
+    cols: opts.cols,
+    rows: opts.rows,
+    cwd: opts.cwd ?? null,
+    shell: opts.shell ?? null,
+    onEvent,
+  });
+  return {
+    id,
+    write: (data) => invoke("pty_write", { id, data }),
+    resize: (cols, rows) => invoke("pty_resize", { id, cols, rows }),
+    kill: () => invoke("pty_kill", { id }),
+  };
+}
