@@ -26,6 +26,24 @@ Download the installer for your system from the [Releases page](https://github.c
 > - .deb: `sudo apt install ./Kiln*Terminal*.deb` (or `sudo dpkg -i`).
 > - There is normally no signature warning on Linux.
 
+## Verify your download
+
+Every release includes a file called `SHA256SUMS` that lists the SHA-256 checksum of each installer. Checking it proves the file you downloaded is exactly the file we built (not damaged or swapped on the way). **This does not remove the SmartScreen / Gatekeeper warnings**: those come from missing code signing (see issue #21), not from checksums.
+
+Download `SHA256SUMS` into the same folder as the installer, then:
+
+**Windows (PowerShell)**: compare the output with the matching line in `SHA256SUMS`:
+```powershell
+Get-FileHash "Kiln Terminal_0.1.1_x64_en-US.msi" -Algorithm SHA256
+```
+(Command Prompt: `certutil -hashfile "Kiln Terminal_0.1.1_x64_en-US.msi" SHA256`)
+
+**macOS**: `shasum -a 256 -c SHA256SUMS --ignore-missing`
+
+**Linux**: `sha256sum -c SHA256SUMS --ignore-missing`
+
+You should see `OK` next to your file. Replace the example file name with the one you downloaded. If a release also has `SHA256SUMS.minisig`, you can check that the checksum file itself is ours with [Minisign](https://jedisct1.github.io/minisign/): `minisign -Vm SHA256SUMS -P <public key>` (the public key is published in `docs/minisign.pub` once signing is switched on).
+
 ## Using Kiln
 
 - **Workspaces** group related terminals. Create one with `Mod+Shift+N`, switch with `Mod+Shift+]` / `Mod+Shift+[`. They are saved automatically.
