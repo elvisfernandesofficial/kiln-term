@@ -29,6 +29,8 @@ pub struct PtyState {
 pub enum PtyEvent {
     Data { data: String },
     Exit { code: Option<u32> },
+    /// The saved directory could not be used; the shell started in `used` instead.
+    CwdFallback { requested: String, used: Option<String> },
 }
 
 fn home_dir() -> Option<String> {
@@ -69,12 +71,25 @@ pub fn pty_spawn(
         .map(|d| d.join("shell-integration"))
         .ok()
         .filter(|d| crate::integration::install_scripts(d).is_ok());
+    let plan = shells::start_plan_for(shell, cwd.as_deref(), home_dir());
+    crate::log::write(&format!(
+        "spawn shell={} cwd={:?} start={:?} fallback={} size={}x{}",
+        shell.id,
+        cwd,
+        plan.as_ref().and_then(|p| p.dir.clone()),
+        plan.as_ref().map_or(false, |p| p.fell_back()),
+        cols,
+        rows
+    ));
     let cmd = shells::command_for(shell, cwd.as_deref(), home_dir(), dir.as_deref());
 
     let child = pair
         .slave
         .spawn_command(cmd)
-        .map_err(|e| format!("Could not start {}: {e}", shell.name))?;
+        .map_err(|e| {
+            crate::log::write(&format!("spawn FAILED shell={} err={e}", shell.id));
+            format!("Could not start {}: {e}", shell.name)
+        })?;
     drop(pair.slave);
 
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
@@ -86,7 +101,15 @@ pub fn pty_spawn(
         let _ = on_event.send(PtyEvent::Data { data: STANDARD.encode(msg) });
     }
 
+    if let Some(p) = plan.filter(|p| p.fell_back()) {
+        let _ = on_event.send(PtyEvent::CwdFallback {
+            requested: p.requested.unwrap_or_default(),
+            used: p.dir,
+        });
+    }
+
     let id = uuid::Uuid::new_v4().to_string();
+    crate::log::write(&format!("spawned id={id}"));
     let session = Arc::new(PtySession {
         master: Mutex::new(pair.master),
         writer: Mutex::new(writer),
@@ -117,6 +140,7 @@ pub fn pty_spawn(
             .ok()
             .and_then(|mut c| c.wait().ok())
             .map(|s| s.exit_code());
+        crate::log::write(&format!("exit code={code:?}"));
         let _ = on_event.send(PtyEvent::Exit { code });
     });
 

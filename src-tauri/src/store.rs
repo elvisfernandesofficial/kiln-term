@@ -2,7 +2,7 @@
 //! in the platform config directory. Writes are atomic (temp file + rename) so
 //! a crash mid-write can never leave a truncated state file behind.
 
-use std::{fs, io::Write, path::{Path, PathBuf}};
+use std::{fs, io::Write, path::{Path, PathBuf}, sync::atomic::{AtomicBool, Ordering}};
 use tauri::{AppHandle, Manager};
 
 const STATE_FILE: &str = "state.json";
@@ -24,8 +24,20 @@ pub fn read_state(path: &Path) -> Option<String> {
     }
 }
 
+/// Copy the state file from before this launch to `state.backup.json`, once
+/// per launch, so that a bad session can never destroy the last good state.
+pub fn backup_once(path: &Path, done: &AtomicBool) {
+    if done.swap(true, Ordering::SeqCst) || !path.exists() {
+        return;
+    }
+    let _ = fs::copy(path, path.with_extension("backup.json"));
+}
+
+static BACKED_UP: AtomicBool = AtomicBool::new(false);
+
 pub fn write_state(path: &Path, json: &str) -> Result<(), String> {
     serde_json::from_str::<serde_json::Value>(json).map_err(|e| format!("invalid state: {e}"))?;
+    backup_once(path, &BACKED_UP);
     let tmp = path.with_extension("json.tmp");
     {
         let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
@@ -37,12 +49,24 @@ pub fn write_state(path: &Path, json: &str) -> Result<(), String> {
 
 #[tauri::command]
 pub fn state_load(app: AppHandle) -> Result<Option<String>, String> {
-    Ok(read_state(&state_path(&app)?))
+    let path = state_path(&app)?;
+    let text = read_state(&path);
+    crate::log::write(&format!(
+        "state_load path={} found={} bytes={}",
+        path.display(),
+        text.is_some(),
+        text.as_ref().map_or(0, |t| t.len())
+    ));
+    Ok(text)
 }
 
 #[tauri::command]
 pub fn state_save(app: AppHandle, json: String) -> Result<(), String> {
-    write_state(&state_path(&app)?, &json)
+    let r = write_state(&state_path(&app)?, &json);
+    if let Err(e) = &r {
+        crate::log::write(&format!("state_save FAILED: {e}"));
+    }
+    r
 }
 
 #[cfg(test)]
@@ -69,6 +93,17 @@ mod tests {
         fs::write(&p, "{not json").unwrap();
         assert!(read_state(&p).is_none());
         assert!(p.with_extension("corrupt.json").exists());
+    }
+
+    #[test]
+    fn first_write_keeps_previous_launch_as_backup() {
+        let p = temp_dir("bak").join("state.json");
+        fs::write(&p, r#"{"old":true}"#).unwrap();
+        let done = AtomicBool::new(false);
+        backup_once(&p, &done);
+        fs::write(&p, r#"{"new":true}"#).unwrap();
+        backup_once(&p, &done); // second call in the same launch must not overwrite
+        assert_eq!(fs::read_to_string(p.with_extension("backup.json")).unwrap(), r#"{"old":true}"#);
     }
 
     #[test]
