@@ -8,6 +8,18 @@ Status: early development (pre-beta). Roadmap and task board: see the [open issu
 
 ## Install
 
+### Package managers (coming soon)
+
+| System | Command | Status |
+| --- | --- | --- |
+| Windows (winget) | `winget install ElvisFernandes.KilnTerminal` | coming soon |
+| Windows (Scoop) | `scoop bucket add kiln https://github.com/elvisfernandesofficial/scoop-kiln` then `scoop install kiln-terminal` | coming soon |
+| macOS (Homebrew) | `brew install --cask elvisfernandesofficial/kiln/kiln-terminal` | coming soon |
+
+Until each one is live, use the installers below. Maintainers: see [packaging/README.md](packaging/README.md).
+
+### Download an installer
+
 Download the installer for your system from the [Releases page](https://github.com/elvisfernandesofficial/kiln-term/releases): `.msi`/`.exe` (Windows), `.dmg` (macOS), `.AppImage`/`.deb` (Linux).
 
 > **Unsigned beta: security warnings are expected.**
