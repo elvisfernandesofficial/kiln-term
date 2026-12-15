@@ -5,6 +5,7 @@ import { colorHex } from "./colors";
 import type { MenuItem } from "./ContextMenu";
 import { shellName, type ShellInfo } from "./shells";
 import { findLeaf, leaves } from "./panes";
+import { Icon } from "./icons";
 
 interface Props {
   tabs: Tab[];
@@ -17,9 +18,10 @@ interface Props {
   /** The workspace's startup commands are blocked. */
   startupBlocked: boolean;
   onEditStartup: (paneId: string) => void;
+  pickIcon: (target: { kind: "tab"; id: string }) => void;
 }
 
-export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, startupBlocked, onEditStartup }: Props) {
+export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, startupBlocked, onEditStartup, pickIcon }: Props) {
   const newWith = (cwd?: string): MenuItem[] =>
     shells.length < 2
       ? []
@@ -51,6 +53,7 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
           onContextMenu={(e) =>
             openMenu(e, [
               { kind: "item", label: "Rename", run: () => setRenaming(t.id) },
+              { kind: "item", label: "Icon…", run: () => pickIcon({ kind: "tab", id: t.id }) },
               { kind: "item", label: "Duplicate", run: () => dispatch({ type: "tab/duplicate", id: t.id }) },
               { kind: "item", label: findLeaf(t.root, t.focusedPane)?.startup ? "Edit startup command…" : "Set startup command…", run: () => onEditStartup(t.focusedPane) },
               ...(shells.length > 1 ? [{ kind: "separator" } as MenuItem, ...newWith(t.cwd)] : []),
@@ -62,6 +65,7 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
             ])
           }
         >
+          {t.icon && <Icon id={t.icon} size={14} className="item-icon" />}
           {leaves(t.root).some((l) => l.startup) && (
             <span className={`startup-flag${startupBlocked ? " blocked" : ""}`} title={startupBlocked ? "Startup commands are blocked" : "Has startup commands"}>
               {startupBlocked ? "⚠" : "⚡"}

@@ -9,6 +9,7 @@ function sample(): Workspace {
   let s = initialState();
   s = reducer(s, { type: "workspace/rename", id: s.workspaces[0].id, name: "Dev" });
   s = reducer(s, { type: "workspace/color", id: s.workspaces[0].id, color: "blue" });
+  s = reducer(s, { type: "workspace/icon", id: s.workspaces[0].id, icon: "🚀" });
   const paneId = s.workspaces[0].tabs[0].focusedPane;
   s = reducer(s, { type: "pane/cwd", id: paneId, cwd: "/home/me/app" });
   s = reducer(s, { type: "pane/startup", id: paneId, startup: "npm run dev" });
@@ -16,6 +17,7 @@ function sample(): Workspace {
   s = reducer(s, { type: "tab/add" });
   s = reducer(s, { type: "tab/rename", id: s.workspaces[0].activeTabId, title: "Logs" });
   s = reducer(s, { type: "tab/color", id: s.workspaces[0].activeTabId, color: "red" });
+  s = reducer(s, { type: "tab/icon", id: s.workspaces[0].activeTabId, icon: "🔥" });
   s = reducer(s, { type: "tab/select", id: s.workspaces[0].tabs[0].id });
   return s.workspaces[0];
 }
@@ -23,10 +25,12 @@ function sample(): Workspace {
 const shape = (w: Workspace) => ({
   name: w.name,
   color: w.color,
+  icon: w.icon,
   active: w.tabs.findIndex((t) => t.id === w.activeTabId),
   tabs: w.tabs.map((t) => ({
     title: t.title,
     color: t.color,
+    icon: t.icon,
     focus: leaves(t.root).findIndex((l) => l.id === t.focusedPane),
     cwd: t.cwd,
     panes: leaves(t.root).map((l) => ({ cwd: l.cwd, shell: l.shell, startup: l.startup })),
@@ -114,7 +118,7 @@ describe("parsePortable validation", () => {
     const r = parsePortable(JSON.stringify({
       ...valid(),
       workspaces: [{
-        name: "A\u0007\u001b[31m", color: "chartreuse", extra: 1,
+        name: "A\u0007\u001b[31m", color: "chartreuse", icon: "<script>", extra: 1,
         tabs: [{ title: "T", color: "nope", root: { kind: "leaf", cwd: "relative/path", shell: 5, startup: "ls\u001b[2J", __proto__: { x: 1 } } }],
       }],
     }));
@@ -123,6 +127,7 @@ describe("parsePortable validation", () => {
     expect(w.name).not.toMatch(/[\u0000-\u001f]/);
     expect(w.color).toBeUndefined();
     expect(w.tabs[0].color).toBeUndefined();
+    expect(w.icon).toBeUndefined();
     expect(w.tabs[0].root).toEqual({ kind: "leaf", startup: "ls[2J" });
   });
   it("clamps split ratios", () => {

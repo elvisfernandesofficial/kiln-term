@@ -4,6 +4,7 @@ import { EditableText } from "./EditableText";
 import { colorHex } from "./colors";
 import type { MenuItem } from "./ContextMenu";
 import { leaves } from "./panes";
+import { Icon } from "./icons";
 
 interface Props {
   workspaces: Workspace[];
@@ -15,11 +16,12 @@ interface Props {
   onExport: (id: string) => void;
   onImport: () => void;
   onReviewStartup: (id: string) => void;
+  pickIcon: (target: { kind: "workspace"; id: string }) => void;
 }
 
 const hasStartup = (w: Workspace) => w.tabs.some((t) => leaves(t.root).some((l) => l.startup));
 
-export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup }: Props) {
+export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon }: Props) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
@@ -46,6 +48,7 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
             onContextMenu={(e) =>
               openMenu(e, [
                 { kind: "item", label: "Rename", run: () => setRenaming(w.id) },
+                { kind: "item", label: "Icon…", run: () => pickIcon({ kind: "workspace", id: w.id }) },
                 { kind: "item", label: "Duplicate", run: () => dispatch({ type: "workspace/duplicate", id: w.id }) },
                 { kind: "separator" },
                 { kind: "item", label: "Export workspace…", run: () => onExport(w.id) },
@@ -59,6 +62,7 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
             }
           >
             {w.color && <span className="color-dot" />}
+            {w.icon && <Icon id={w.icon} size={14} className="item-icon" />}
             <EditableText
               value={w.name}
               editing={renaming === w.id}

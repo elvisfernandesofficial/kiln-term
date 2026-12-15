@@ -7,6 +7,7 @@ import { CommandPalette, type PaletteItem } from "./CommandPalette";
 import { FindBar } from "./FindBar";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
 import { SettingsModal } from "./SettingsModal";
+import { IconPicker } from "./IconPicker";
 import { reducer, type AppState } from "./state";
 import { loadState, saveState } from "./storage";
 import { ACTIONS, actionForEvent, bindingFor, displayCombo } from "./settings";
@@ -21,7 +22,8 @@ import { buildWorkspaces, exportFileName, exportWorkspaces, parsePortable, strin
 import { openTextFile, saveTextFile } from "./portableIO";
 import { ImportDialog, StartupEditor, StartupReview, type ImportChoice } from "./dialogs";
 
-type Overlay = "palette" | "history" | "settings" | "startup" | "import" | "review" | null;
+type Overlay = "palette" | "history" | "settings" | "icon" | "startup" | "import" | "review" | null;
+type IconTarget = { kind: "tab" | "workspace"; id: string };
 
 export default function App() {
   const [initial, setInitial] = useState<AppState | null>(null);
@@ -41,6 +43,8 @@ function Main({ initial }: { initial: AppState }) {
   const [findOpen, setFindOpen] = useState(false);
   const [renamingTab, setRenamingTab] = useState<string | null>(null);
   const [renamingWs, setRenamingWs] = useState<string | null>(null);
+  const [iconTarget, setIconTarget] = useState<IconTarget | null>(null);
+  const pickIcon = useCallback((t: IconTarget) => { setIconTarget(t); setOverlay("icon"); }, []);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const openMenu = useCallback((e: React.MouseEvent, items: MenuItem[]) => {
     e.preventDefault();
@@ -269,6 +273,9 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `tabcolor:${c.id}`, title: `Color current tab: ${c.name}`, run: () => dispatch({ type: "tab/color", id: active.activeTabId, color: c.id }) });
       items.push({ id: `wscolor:${c.id}`, title: `Color current workspace: ${c.name}`, run: () => dispatch({ type: "workspace/color", id: active.id, color: c.id }) });
     }
+    items.push({ id: "tab.icon", title: "Set icon for current tab…", run: () => pickIcon({ kind: "tab", id: active.activeTabId }) });
+    items.push({ id: "ws.icon", title: "Set icon for current workspace…", run: () => pickIcon({ kind: "workspace", id: active.id }) });
+    items.push({ id: "icon.clear", title: "Clear icons of current tab and workspace", run: () => { dispatch({ type: "tab/icon", id: active.activeTabId }); dispatch({ type: "workspace/icon", id: active.id }); } });
     items.push({ id: "color.clear", title: "Clear colors of current tab and workspace", run: () => { dispatch({ type: "tab/color", id: active.activeTabId }); dispatch({ type: "workspace/color", id: active.id }); } });
     items.push({ id: "ws.duplicate", title: "Duplicate current workspace", run: () => dispatch({ type: "workspace/duplicate", id: active.id }) });
     for (const w of state.workspaces) {
@@ -283,7 +290,7 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `theme:${t.id}`, title: `Theme: ${t.name}`, run: () => dispatch({ type: "settings/update", patch: { themeId: t.id } }) });
     }
     return items;
-  }, [settings, state.workspaces, active, runAction, shells, exportWs, importWs, editStartup, runStartupNow, activePane]);
+  }, [settings, state.workspaces, active, runAction, shells, pickIcon, exportWs, importWs, editStartup, runStartupNow, activePane]);
 
   const historyItems = useMemo<PaletteItem[]>(
     () =>
@@ -299,9 +306,9 @@ function Main({ initial }: { initial: AppState }) {
 
   return (
     <div className="app">
-      {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} />}
+      {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
           <div className="startup-banner" role="alert">
             <span>⚠ This workspace has startup commands that are blocked. They will not run until you allow them.</span>
@@ -410,6 +417,18 @@ function Main({ initial }: { initial: AppState }) {
           {notice}
         </div>
       )}
+      {overlay === "icon" && iconTarget && (() => {
+        const ws = state.workspaces.find((w) => (iconTarget.kind === "workspace" ? w.id === iconTarget.id : w.tabs.some((t) => t.id === iconTarget.id)));
+        const cur = iconTarget.kind === "workspace" ? ws?.icon : ws?.tabs.find((t) => t.id === iconTarget.id)?.icon;
+        return (
+          <IconPicker
+            title={iconTarget.kind === "workspace" ? "Workspace icon" : "Tab icon"}
+            current={cur}
+            onPick={(icon) => dispatch({ type: iconTarget.kind === "workspace" ? "workspace/icon" : "tab/icon", id: iconTarget.id, icon })}
+            onClose={closeOverlay}
+          />
+        );
+      })()}
       {overlay === "settings" && (
         <SettingsModal
           settings={settings}

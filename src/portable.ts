@@ -7,6 +7,7 @@
 import { isColorId } from "./colors";
 import { cleanCwd } from "./cwd";
 import { leaves, type Leaf, type PaneNode } from "./panes";
+import { sanitizeIcon } from "./icons";
 import { cleanStartup } from "./startup";
 import { newTab, uid, type Tab, type Workspace } from "./state";
 
@@ -30,12 +31,15 @@ export type PortableNode =
 export interface PortableTab {
   title: string;
   color?: string;
+  /** Built-in icon id or a single emoji (see icons.tsx). */
+  icon?: string;
   root: PortableNode;
 }
 
 export interface PortableWorkspace {
   name: string;
   color?: string;
+  icon?: string;
   /** Index into `tabs` of the tab that was selected. */
   activeTab?: number;
   tabs: PortableTab[];
@@ -75,10 +79,12 @@ export function exportWorkspaces(workspaces: Workspace[], app?: string, now = ne
         tabs: w.tabs.map((t) => {
           const tab: PortableTab = { title: t.title, root: exportNode(t.root, t.focusedPane) };
           if (t.color) tab.color = t.color;
+          if (t.icon) tab.icon = t.icon;
           return tab;
         }),
       };
       if (w.color) out.color = w.color;
+      if (w.icon) out.icon = w.icon;
       const at = w.tabs.findIndex((t) => t.id === w.activeTabId);
       if (at > 0) out.activeTab = at;
       return out;
@@ -172,10 +178,14 @@ export function parsePortable(text: string): ParseResult {
           root: parseNode(t.root, where, { n: 0 }),
         };
         if (isColorId(t.color)) tab.color = t.color;
+        const tabIcon = sanitizeIcon(t.icon);
+        if (tabIcon) tab.icon = tabIcon;
         return tab;
       });
       const out: PortableWorkspace = { name, tabs };
       if (isColorId(w.color)) out.color = w.color;
+      const icon = sanitizeIcon(w.icon);
+      if (icon) out.icon = icon;
       if (typeof w.activeTab === "number" && Number.isInteger(w.activeTab) && w.activeTab > 0 && w.activeTab < tabs.length) {
         out.activeTab = w.activeTab;
       }
@@ -277,6 +287,7 @@ export function buildWorkspaces(file: PortableFile, opts: BuildOptions): Workspa
         focusedPane,
         cwd: leaves(node).find((l) => l.id === focusedPane)?.cwd,
         color: pt.color,
+        icon: pt.icon,
       };
     });
     const hasStartup = tabs.some((t) => leaves(t.root).some((l) => l.startup));
@@ -287,6 +298,7 @@ export function buildWorkspaces(file: PortableFile, opts: BuildOptions): Workspa
       activeTabId: tabs[pw.activeTab ?? 0]?.id ?? tabs[0].id,
       createdAt: Date.now(),
       color: pw.color,
+      icon: pw.icon,
     };
     if (hasStartup && !opts.allowStartup) ws.startupUntrusted = true;
     return ws;
