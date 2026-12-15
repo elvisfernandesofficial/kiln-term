@@ -98,6 +98,18 @@ Builds are not code-signed yet, so users see warnings. The wording lives in [doc
 
 At first beta: Settings, General, Danger Zone, *Change visibility*, then Public. Before that, check that no secrets are committed (none are at the moment) and that the LICENSE (MIT) is what you want.
 
+## After you publish (package managers)
+
+Once a release is **published** (not draft), the package-manager files need the new version and hashes. Details and first-time setup: [packaging/README.md](packaging/README.md).
+
+1. In the repo folder: `git pull`, then `node packaging/update.mjs` (reads the new `SHA256SUMS`). Commit the changed files under `packaging/` through a PR (or ask me to).
+2. **winget** (once live): `wingetcreate update ElvisFernandes.KilnTerminal --version X.Y.Z --urls <link to the -setup.exe> --submit`, or let the winget-releaser Action do it after it is set up.
+3. **Scoop** (once live): open `scoop-kiln` on GitHub, edit `bucket/kiln-terminal.json`, paste the new file from `packaging/scoop/`, commit.
+4. **Homebrew** (once live): open `homebrew-kiln`, edit `Casks/kiln-terminal.rb`, paste the new file from `packaging/homebrew/Casks/`, commit.
+5. When a manager first goes live, change its "coming soon" to the real status in `README.md` and `site/index.html`.
+
+Flathub (#44) is not done yet; it needs a separate manifest.
+
 ## Housekeeping
 
 Turn on *Automatically delete head branches* in Settings, General, so merged PR branches are removed for you.
