@@ -133,9 +133,6 @@ mod tests {
         let mut cmd = CommandBuilder::new(shell);
         cmd.env("HOME", &home);
         cmd.env("TERM", "xterm-256color");
-        // Some distros' global zshrc runs compinit, which prompts about the
-        // world-writable temp dirs used here and would swallow our input.
-        cmd.env("ZSH_DISABLE_COMPFIX", "true");
         cmd.cwd(&home);
         apply(kind, &mut cmd, &scripts);
         let mut child = pair.slave.spawn_command(cmd).unwrap();
@@ -154,6 +151,7 @@ mod tests {
         use std::io::Write;
         let mut seen = Vec::new();
         let mut sent = false;
+        let mut answered_compinit = false;
         let home_osc = format!("{}\x07", home.display());
         let expected = format!("{}", target.display()).replace(' ', "%20");
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -162,6 +160,12 @@ mod tests {
             if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(200)) {
                 seen.extend(chunk);
                 let text = String::from_utf8_lossy(&seen);
+                // A distro-wide zshrc may run compinit, which asks about the
+                // temp dirs used here; accept so startup can continue.
+                if !answered_compinit && text.contains("continue [y] or abort compinit [n]?") {
+                    writer.write_all(b"y\n").unwrap();
+                    answered_compinit = true;
+                }
                 // The first prompt reports the starting directory; once it is
                 // up the shell is ready to take input.
                 if !sent && text.contains(&home_osc) {
