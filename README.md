@@ -1,5 +1,7 @@
 # Kiln
 
+> Installed as **Kiln Terminal**, so searching "terminal" finds it.
+
 A workspace-first desktop terminal built with Tauri, xterm.js and a Rust pty backend.
 
 Status: early development (pre-beta). Roadmap and task board: see the [open issues](https://github.com/elvisfernandesofficial/kiln-term/issues) and [milestones](https://github.com/elvisfernandesofficial/kiln-term/milestones).
@@ -16,12 +18,12 @@ Download the installer for your system from the [Releases page](https://github.c
 > - SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
 >
 > **macOS**
-> - If it says Kiln "cannot be opened because the developer cannot be verified": right-click the app, choose **Open**, then **Open** again. Or go to System Settings, Privacy & Security, and click **Open Anyway**.
-> - Fallback in Terminal: `xattr -dr com.apple.quarantine /Applications/Kiln.app`
+> - If it says Kiln Terminal "cannot be opened because the developer cannot be verified": right-click the app, choose **Open**, then **Open** again. Or go to System Settings, Privacy & Security, and click **Open Anyway**.
+> - Fallback in Terminal: `xattr -dr com.apple.quarantine "/Applications/Kiln Terminal.app"`
 >
 > **Linux**
-> - AppImage: `chmod +x Kiln_*.AppImage`, then run it.
-> - .deb: `sudo apt install ./Kiln_*.deb` (or `sudo dpkg -i`).
+> - AppImage: `chmod +x Kiln*Terminal*.AppImage`, then run it.
+> - .deb: `sudo apt install ./Kiln*Terminal*.deb` (or `sudo dpkg -i`).
 > - There is normally no signature warning on Linux.
 
 ## Using Kiln

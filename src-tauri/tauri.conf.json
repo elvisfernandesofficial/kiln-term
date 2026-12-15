@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kiln",
+  "productName": "Kiln Terminal",
   "version": "0.1.0",
   "identifier": "dev.kiln.terminal",
   "build": {
@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Kiln", "width": 1100, "height": 720, "minWidth": 480, "minHeight": 320 }
+      { "title": "Kiln Terminal", "width": 1100, "height": 720, "minWidth": 480, "minHeight": 320 }
     ],
     "security": { "csp": null }
   },
@@ -19,7 +19,13 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
-    "shortDescription": "A workspace-first terminal",
+    "shortDescription": "Kiln Terminal, a workspace-first terminal emulator",
+    "longDescription": "Kiln Terminal is a terminal emulator with saved workspaces, tabs that remember their last directory, a command palette and themes.",
+    "publisher": "Kiln",
+    "linux": {
+      "deb": { "desktopTemplate": "kiln.desktop" },
+      "rpm": { "desktopTemplate": "kiln.desktop" }
+    },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }
