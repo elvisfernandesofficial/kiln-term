@@ -1,5 +1,6 @@
 /** Pure helpers for the split-pane tree that lives inside each tab. */
 import { cleanCwd } from "./cwd";
+import { cleanStartup } from "./startup";
 
 export type SplitDir = "row" | "column";
 export type FocusDir = "left" | "right" | "up" | "down";
@@ -11,6 +12,8 @@ export interface Leaf {
   cwd?: string;
   /** Shell id (see shells.ts). Unset means the default shell. */
   shell?: string;
+  /** Command typed into the shell when it starts (see startup.ts). */
+  startup?: string;
 }
 
 export interface Split {
@@ -108,6 +111,7 @@ export function sanitizeNode(raw: unknown, seen = new Set<string>(), depth = 0):
       id: n.id,
       cwd: cleanCwd(n.cwd) ?? undefined,
       shell: typeof n.shell === "string" && n.shell && n.shell.length < 512 ? n.shell : undefined,
+      startup: cleanStartup(n.startup),
     };
   }
   if (n.kind === "split" && (n.dir === "row" || n.dir === "column")) {

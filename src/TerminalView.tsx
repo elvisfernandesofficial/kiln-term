@@ -11,6 +11,7 @@ import { registerTerminal, unregisterTerminal } from "./registry";
 import { parseOsc7, parseOsc9 } from "./osc7";
 import { CwdTracker } from "./cwd";
 import { debugLog } from "./log";
+import { shouldRunStartup, startupInput } from "./startup";
 
 const SILENCE_MS = 5000;
 
@@ -35,15 +36,25 @@ interface Props {
   onCwd?: (cwd: string) => void;
   /** The last known good directory of this pane, used when the shell is restarted. */
   currentCwd?: string;
+  /** Startup command for this pane, typed into the shell once it is ready. */
+  startup?: string;
+  /** False while the workspace's startup commands are blocked (imported, not allowed). */
+  startupTrusted?: boolean;
+  /** This pane was loaded from the saved state when Kiln launched. */
+  restored?: boolean;
+  /** The user wants startup commands to run on restore too. */
+  startupOnRestore?: boolean;
 }
 
-export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, cwd, active, focused, onFocusPane, onCwd, currentCwd }: Props) {
+export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, cwd, active, focused, onFocusPane, onCwd, currentCwd, startup, startupTrusted = true, restored = false, startupOnRestore = false }: Props) {
   const isShortcutRef = useRef(isAppShortcut);
   isShortcutRef.current = isAppShortcut;
   const onFocusRef = useRef(onFocusPane);
   onFocusRef.current = onFocusPane;
   const onCwdRef = useRef(onCwd);
   onCwdRef.current = onCwd;
+  const startupRef = useRef({ startup, startupTrusted, restored, startupOnRestore });
+  startupRef.current = { startup, startupTrusted, restored, startupOnRestore };
   const host = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -107,12 +118,25 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
     setExit(null);
     setSilent(false);
 
+    // Decided once per shell start: later edits never type into a running shell.
+    const st = startupRef.current;
+    const runStartup = shouldRunStartup({
+      command: st.startup,
+      trusted: st.startupTrusted,
+      restored: st.restored,
+      onRestore: st.startupOnRestore,
+      restart: session > 0,
+    });
+    if (st.startup && !runStartup) debugLog(`pane ${paneId} startup command not run (trusted=${st.startupTrusted} restored=${st.restored})`);
+
     const pty = new PtySession(
       {
         cols: term.cols,
         rows: term.rows,
         cwd: cwdRef.current,
         shell,
+        startup: runStartup && st.startup ? startupInput(st.startup) : undefined,
+        onStartupSent: () => debugLog(`pane ${paneId} startup command sent`),
         onData: (bytes) => term.write(bytes),
         onFirstOutput: () => {
           setSilent(false);

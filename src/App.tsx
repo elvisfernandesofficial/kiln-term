@@ -15,9 +15,13 @@ import { getTerminal } from "./registry";
 import { COLORS } from "./colors";
 import { loadShells, type ShellInfo } from "./shells";
 import { debugLog, debugLogPath } from "./log";
-import { leaves } from "./panes";
+import { findLeaf, leaves } from "./panes";
+import { startupInput } from "./startup";
+import { buildWorkspaces, exportFileName, exportWorkspaces, parsePortable, stringifyPortable, type PortableFile } from "./portable";
+import { openTextFile, saveTextFile } from "./portableIO";
+import { ImportDialog, StartupEditor, StartupReview, type ImportChoice } from "./dialogs";
 
-type Overlay = "palette" | "history" | "settings" | null;
+type Overlay = "palette" | "history" | "settings" | "startup" | "import" | "review" | null;
 
 export default function App() {
   const [initial, setInitial] = useState<AppState | null>(null);
@@ -57,6 +61,20 @@ function Main({ initial }: { initial: AppState }) {
   }, [initial]);
   const latest = useRef(state);
   latest.current = state;
+  // Panes that came from the saved state at launch; their startup commands only run if the user opted in.
+  const restored = useMemo(
+    () => new Set(initial.workspaces.flatMap((w) => w.tabs.flatMap((t) => leaves(t.root).map((l) => l.id)))),
+    [initial],
+  );
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 7000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const [startupPane, setStartupPane] = useState<string | null>(null);
+  const [reviewWs, setReviewWs] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ file: PortableFile; name: string } | null>(null);
 
   const { settings } = state;
   const active = state.workspaces.find((w) => w.id === state.activeWorkspaceId)!;
@@ -102,6 +120,65 @@ function Main({ initial }: { initial: AppState }) {
       if (t) getTerminal(t.focusedPane)?.term.focus();
     });
   }, []);
+
+  const editStartup = useCallback((paneId: string) => {
+    setStartupPane(paneId);
+    setOverlay("startup");
+  }, []);
+
+  const runStartupNow = useCallback((paneId: string) => {
+    const s = latest.current;
+    for (const w of s.workspaces) {
+      for (const t of w.tabs) {
+        const leaf = findLeaf(t.root, paneId);
+        if (!leaf?.startup) continue;
+        if (w.startupUntrusted) return setNotice("This workspace's startup commands are blocked. Review and allow them first.");
+        getTerminal(paneId)?.write(startupInput(leaf.startup));
+        return;
+      }
+    }
+  }, []);
+
+  const exportWs = useCallback(async (ids: string[] | "all") => {
+    const s = latest.current;
+    const list = ids === "all" ? s.workspaces : s.workspaces.filter((w) => ids.includes(w.id));
+    if (list.length === 0) return;
+    try {
+      const text = stringifyPortable(exportWorkspaces(list));
+      const path = await saveTextFile(exportFileName(list, ids === "all"), text);
+      if (path) setNotice(`Exported ${list.length === 1 ? `"${list[0].name}"` : `${list.length} workspaces`} to ${path}. The file includes folder paths and startup commands.`);
+    } catch (e) {
+      setNotice(`Export failed: ${String(e)}`);
+    }
+  }, []);
+
+  const importWs = useCallback(async () => {
+    try {
+      const picked = await openTextFile();
+      if (!picked) return;
+      const parsed = parsePortable(picked.contents);
+      if (!parsed.ok) return setNotice(`Could not import ${picked.name}: ${parsed.error}`);
+      setPendingImport({ file: parsed.file, name: picked.name });
+      setOverlay("import");
+    } catch (e) {
+      setNotice(`Import failed: ${String(e)}`);
+    }
+  }, []);
+
+  const confirmImport = useCallback(
+    (c: ImportChoice) => {
+      if (!pendingImport) return;
+      const workspaces = buildWorkspaces(pendingImport.file, { shells: shells.map((x) => x.id), allowStartup: c.allowStartup });
+      dispatch({ type: "workspace/add", workspaces, onClash: c.onClash });
+      debugLog(`imported ${workspaces.length} workspace(s) from ${pendingImport.name} allowStartup=${c.allowStartup}`);
+      const blocked = workspaces.some((w) => w.startupUntrusted);
+      setNotice(`Imported ${workspaces.length === 1 ? "1 workspace" : `${workspaces.length} workspaces`}.${blocked ? " Its startup commands are blocked until you allow them." : ""}`);
+      setPendingImport(null);
+      setOverlay(null);
+      focusTerminal();
+    },
+    [pendingImport, shells, focusTerminal],
+  );
 
   const closeOverlay = useCallback(() => {
     setOverlay(null);
@@ -174,6 +251,13 @@ function Main({ initial }: { initial: AppState }) {
           getTerminal(activePane)?.term.write(msg);
         }),
     });
+    items.push({ id: "ws.export", title: "Export current workspace…", run: () => void exportWs([active.id]) });
+    items.push({ id: "ws.exportAll", title: "Export all workspaces…", run: () => void exportWs("all") });
+    items.push({ id: "ws.import", title: "Import workspace…", run: () => void importWs() });
+    items.push({ id: "startup.set", title: "Set startup command for current pane…", run: () => editStartup(activePane) });
+    items.push({ id: "startup.run", title: "Run startup command now (current pane)", run: () => runStartupNow(activePane) });
+    if (active.tabs.some((t) => leaves(t.root).some((l) => l.startup)))
+      items.push({ id: "startup.review", title: active.startupUntrusted ? "Review blocked startup commands…" : "Review startup commands…", run: () => { setReviewWs(active.id); setOverlay("review"); } });
     items.push({ id: "ws.rename", title: "Rename current workspace", run: () => setRenamingWs(active.id) });
     for (const sh of shells) {
       items.push({ id: `newshell:${sh.id}`, title: `New terminal with: ${sh.name}`, run: () => dispatch({ type: "tab/add", shell: sh.id }) });
@@ -199,7 +283,7 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `theme:${t.id}`, title: `Theme: ${t.name}`, run: () => dispatch({ type: "settings/update", patch: { themeId: t.id } }) });
     }
     return items;
-  }, [settings, state.workspaces, active, runAction, shells]);
+  }, [settings, state.workspaces, active, runAction, shells, exportWs, importWs, editStartup, runStartupNow, activePane]);
 
   const historyItems = useMemo<PaletteItem[]>(
     () =>
@@ -215,9 +299,15 @@ function Main({ initial }: { initial: AppState }) {
 
   return (
     <div className="app">
-      {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} />}
+      {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} />
+        {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
+          <div className="startup-banner" role="alert">
+            <span>⚠ This workspace has startup commands that are blocked. They will not run until you allow them.</span>
+            <button className="btn" onClick={() => { setReviewWs(active.id); setOverlay("review"); }}>Review…</button>
+          </div>
+        )}
         <div className="terminals">
           {findOpen && (
             <FindBar
@@ -251,6 +341,11 @@ function Main({ initial }: { initial: AppState }) {
                         focusTerminal();
                       }}
                       openMenu={openMenu}
+                      startupTrusted={!w.startupUntrusted}
+                      restored={restored}
+                      startupOnRestore={settings.startupOnRestore}
+                      onEditStartup={editStartup}
+                      onRunStartup={runStartupNow}
                     />
                   </div>
                 ))}
@@ -266,6 +361,54 @@ function Main({ initial }: { initial: AppState }) {
           placeholder="Search command history (Enter inserts, Ctrl/Cmd+Enter runs)"
           onClose={closeOverlay}
         />
+      )}
+      {overlay === "startup" && startupPane && (() => {
+        const owner = state.workspaces.find((w) => w.tabs.some((t) => findLeaf(t.root, startupPane)));
+        const leaf = owner?.tabs.map((t) => findLeaf(t.root, startupPane)).find(Boolean);
+        if (!owner || !leaf) return null;
+        return (
+          <StartupEditor
+            value={leaf.startup}
+            blocked={!!owner.startupUntrusted}
+            onClose={closeOverlay}
+            onSave={(v) => {
+              dispatch({ type: "pane/startup", id: startupPane, startup: v });
+              closeOverlay();
+            }}
+          />
+        );
+      })()}
+      {overlay === "import" && pendingImport && (
+        <ImportDialog
+          file={pendingImport.file}
+          fileName={pendingImport.name}
+          existingNames={state.workspaces.map((w) => w.name)}
+          shells={shells}
+          onConfirm={confirmImport}
+          onClose={() => {
+            setPendingImport(null);
+            closeOverlay();
+          }}
+        />
+      )}
+      {overlay === "review" && reviewWs && state.workspaces.find((w) => w.id === reviewWs) && (
+        <StartupReview
+          workspace={state.workspaces.find((w) => w.id === reviewWs)!}
+          onClose={closeOverlay}
+          onAllow={() => {
+            dispatch({ type: "workspace/trust", id: reviewWs, trusted: true });
+            closeOverlay();
+          }}
+          onRemove={() => {
+            dispatch({ type: "workspace/clearStartup", id: reviewWs });
+            closeOverlay();
+          }}
+        />
+      )}
+      {notice && (
+        <div className="toast" role="status" onClick={() => setNotice(null)}>
+          {notice}
+        </div>
       )}
       {overlay === "settings" && (
         <SettingsModal

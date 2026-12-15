@@ -99,4 +99,57 @@ describe("PtySession", () => {
     s.write("x");
     expect(f.handles[0].written).toEqual([]);
   });
+
+  it("types the startup command once the shell goes quiet, and only once", async () => {
+    const f = fakeSpawn();
+    const sent = vi.fn();
+    new PtySession({ ...base, startup: "ls\r", onStartupSent: sent }, f.spawn);
+    vi.runAllTimers();
+    f.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.handles[0].written).toEqual([]); // waits for the shell to print something
+    f.calls[0].onData(new Uint8Array([65]));
+    await vi.advanceTimersByTimeAsync(200);
+    f.calls[0].onData(new Uint8Array([66])); // still printing: the wait restarts
+    await vi.advanceTimersByTimeAsync(200);
+    expect(f.handles[0].written).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(f.handles[0].written).toEqual(["ls\r"]);
+    f.calls[0].onData(new Uint8Array([67]));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.handles[0].written).toEqual(["ls\r"]);
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it("types the startup command anyway if the shell never goes quiet or silent", async () => {
+    const f = fakeSpawn();
+    new PtySession({ ...base, startup: "ls\r" }, f.spawn);
+    vi.runAllTimers();
+    f.resolve();
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(f.handles[0].written).toEqual(["ls\r"]);
+  });
+
+  it("does not type a startup command into a shell that was disposed or exited", async () => {
+    const f = fakeSpawn();
+    const s = new PtySession({ ...base, startup: "ls\r" }, f.spawn);
+    vi.runAllTimers();
+    f.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    f.calls[0].onData(new Uint8Array([65]));
+    s.dispose();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.handles[0].written).toEqual([]);
+  });
+
+  it("sends nothing extra when there is no startup command", async () => {
+    const f = fakeSpawn();
+    new PtySession(base, f.spawn);
+    vi.runAllTimers();
+    f.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    f.calls[0].onData(new Uint8Array([65]));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.handles[0].written).toEqual([]);
+  });
 });

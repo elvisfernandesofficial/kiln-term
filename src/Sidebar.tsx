@@ -3,6 +3,7 @@ import type { Action, Workspace } from "./state";
 import { EditableText } from "./EditableText";
 import { colorHex } from "./colors";
 import type { MenuItem } from "./ContextMenu";
+import { leaves } from "./panes";
 
 interface Props {
   workspaces: Workspace[];
@@ -11,9 +12,14 @@ interface Props {
   renaming: string | null;
   setRenaming: (id: string | null) => void;
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
+  onExport: (id: string) => void;
+  onImport: () => void;
+  onReviewStartup: (id: string) => void;
 }
 
-export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu }: Props) {
+const hasStartup = (w: Workspace) => w.tabs.some((t) => leaves(t.root).some((l) => l.startup));
+
+export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup }: Props) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
@@ -42,6 +48,10 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
                 { kind: "item", label: "Rename", run: () => setRenaming(w.id) },
                 { kind: "item", label: "Duplicate", run: () => dispatch({ type: "workspace/duplicate", id: w.id }) },
                 { kind: "separator" },
+                { kind: "item", label: "Export workspace…", run: () => onExport(w.id) },
+                { kind: "item", label: "Import workspace…", run: onImport },
+                ...(hasStartup(w) ? [{ kind: "item", label: w.startupUntrusted ? "Review blocked startup commands…" : "Review startup commands…", run: () => onReviewStartup(w.id) } as MenuItem] : []),
+                { kind: "separator" },
                 { kind: "colors", current: w.color, onPick: (color) => dispatch({ type: "workspace/color", id: w.id, color }) },
                 { kind: "separator" },
                 { kind: "item", label: "Delete", danger: true, run: () => dispatch({ type: "workspace/delete", id: w.id }) },
@@ -58,6 +68,14 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
               }}
               onCancel={() => setRenaming(null)}
             />
+            {hasStartup(w) && (
+              <span
+                className={`startup-flag${w.startupUntrusted ? " blocked" : ""}`}
+                title={w.startupUntrusted ? "Has startup commands that are blocked" : "Has startup commands"}
+              >
+                {w.startupUntrusted ? "⚠" : "⚡"}
+              </span>
+            )}
             <span className="count">{w.tabs.length}</span>
             <span className="item-actions">
               <button title="Rename" onClick={(e) => { e.stopPropagation(); setRenaming(w.id); }}>✎</button>
@@ -86,6 +104,9 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
       </div>
       <button className="new-workspace" onClick={() => dispatch({ type: "workspace/create" })}>
         + New workspace
+      </button>
+      <button className="new-workspace" onClick={onImport}>
+        Import workspace…
       </button>
     </aside>
   );
