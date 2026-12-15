@@ -133,16 +133,15 @@ mod tests {
         let mut cmd = CommandBuilder::new(shell);
         cmd.env("HOME", &home);
         cmd.env("TERM", "xterm-256color");
+        // Some distros' global zshrc runs compinit, which prompts about the
+        // world-writable temp dirs used here and would swallow our input.
+        cmd.env("ZSH_DISABLE_COMPFIX", "true");
         cmd.cwd(&home);
         apply(kind, &mut cmd, &scripts);
         let mut child = pair.slave.spawn_command(cmd).unwrap();
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().unwrap();
         let mut writer = pair.master.take_writer().unwrap();
-        std::thread::sleep(Duration::from_millis(1500));
-        use std::io::Write;
-        writeln!(writer, "cd '{}'", target.display()).unwrap();
-
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
@@ -152,14 +151,24 @@ mod tests {
                 }
             }
         });
-        let expected = format!("{}", target.display()).replace(' ', "%20");
+        use std::io::Write;
         let mut seen = Vec::new();
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut sent = false;
+        let home_osc = format!("{}\x07", home.display());
+        let expected = format!("{}", target.display()).replace(' ', "%20");
+        let deadline = Instant::now() + Duration::from_secs(20);
         let mut found = false;
         while Instant::now() < deadline {
             if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(200)) {
                 seen.extend(chunk);
-                if String::from_utf8_lossy(&seen).contains(&format!("{expected}\x07")) {
+                let text = String::from_utf8_lossy(&seen);
+                // The first prompt reports the starting directory; once it is
+                // up the shell is ready to take input.
+                if !sent && text.contains(&home_osc) {
+                    writeln!(writer, "cd '{}'", target.display()).unwrap();
+                    sent = true;
+                }
+                if text.contains(&format!("{expected}\x07")) {
                     found = true;
                     break;
                 }
