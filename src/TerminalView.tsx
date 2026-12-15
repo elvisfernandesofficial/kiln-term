@@ -3,13 +3,16 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
-import { spawnPty, type PtyHandle } from "./pty";
+import { spawnPty } from "./pty";
+import { PtySession } from "./session";
 import { SearchAddon } from "@xterm/addon-search";
 import { getTheme } from "./themes";
 import { registerTerminal, unregisterTerminal } from "./registry";
 import { parseOsc7, parseOsc9 } from "./osc7";
 import { CwdTracker } from "./cwd";
 import { debugLog } from "./log";
+
+const SILENCE_MS = 5000;
 
 interface Props {
   /** Id of the pane this terminal belongs to. */
@@ -55,6 +58,7 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
   // Bumped to start a fresh shell in the same terminal after the old one exited.
   const [session, setSession] = useState(0);
   const [exit, setExit] = useState<{ code: number | null; quick: boolean } | null>(null);
+  const [silent, setSilent] = useState(false);
   const cwdRef = useRef(currentCwd ?? cwd);
   cwdRef.current = currentCwd ?? cwdRef.current;
 
@@ -98,59 +102,66 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
     termRef.current = term;
     fitRef.current = fit;
 
-    let pty: PtyHandle | null = null;
-    let disposed = false;
     const startedAt = Date.now();
     debugLog(`pane ${paneId} start shell=${shell ?? "default"} cwd=${cwdRef.current ?? "none"} size=${term.cols}x${term.rows} session=${session}`);
+    setExit(null);
+    setSilent(false);
 
-    spawnPty({
-      cols: term.cols,
-      rows: term.rows,
-      cwd: cwdRef.current,
-      shell,
-      onData: (bytes) => term.write(bytes),
-      onCwdFallback: (requested, used) => {
-        tracker.fellBack();
-        debugLog(`pane ${paneId} cwd fallback requested=${requested} used=${used ?? "none"}`);
-        term.write(
-          `\x1b[33m[Kiln] ${requested} is no longer available. Started in ${used ?? "the default directory"} instead.\x1b[0m\r\n`,
-        );
+    const pty = new PtySession(
+      {
+        cols: term.cols,
+        rows: term.rows,
+        cwd: cwdRef.current,
+        shell,
+        onData: (bytes) => term.write(bytes),
+        onFirstOutput: () => {
+          setSilent(false);
+          debugLog(`pane ${paneId} first output after ${Date.now() - startedAt}ms`);
+        },
+        onCwdFallback: (requested, used) => {
+          tracker.fellBack();
+          debugLog(`pane ${paneId} cwd fallback requested=${requested} used=${used ?? "none"}`);
+          term.write(
+            `\x1b[33m[Kiln] ${requested} is no longer available. Started in ${used ?? "the default directory"} instead.\x1b[0m\r\n`,
+          );
+        },
+        onExit: (code) => {
+          const quick = Date.now() - startedAt < 3000;
+          debugLog(`pane ${paneId} shell exited code=${code} after ${Date.now() - startedAt}ms`);
+          setExit({ code, quick });
+          term.write(`\r\n\x1b[2m[process exited${code != null ? ` with code ${code}` : ""}. Press Enter to restart]\x1b[0m\r\n`);
+        },
+        onReady: (h) => {
+          debugLog(`pane ${paneId} spawned pty=${h.id}`);
+          registerTerminal(paneId, { term, search, write: (d) => pty.write(d) });
+        },
+        onKill: (id, why) => debugLog(`pane ${paneId} kill pty=${id} (${why})`),
+        onError: (e) => {
+          debugLog(`pane ${paneId} spawn failed: ${String(e)}`);
+          setExit({ code: null, quick: true });
+          term.write(`\x1b[31mFailed to start shell: ${String(e)}\x1b[0m\r\n\x1b[2m[Press Enter to try again]\x1b[0m\r\n`);
+        },
       },
-      onExit: (code) => {
-        if (disposed) return;
-        const quick = Date.now() - startedAt < 3000;
-        debugLog(`pane ${paneId} shell exited code=${code} after ${Date.now() - startedAt}ms`);
-        pty = null;
-        setExit({ code, quick });
-        term.write(`\r\n\x1b[2m[process exited${code != null ? ` with code ${code}` : ""}. Press Enter to restart]\x1b[0m\r\n`);
-      },
-    })
-      .then((h) => {
-        if (disposed) {
-          void h.kill();
-          return;
-        }
-        pty = h;
-        debugLog(`pane ${paneId} spawned pty=${h.id}`);
-        registerTerminal(paneId, { term, search, write: (d) => void h.write(d) });
-        void h.resize(term.cols, term.rows);
-      })
-      .catch((e) => {
-        debugLog(`pane ${paneId} spawn failed: ${String(e)}`);
-        setExit({ code: null, quick: true });
-        term.write(`\x1b[31mFailed to start shell: ${String(e)}\x1b[0m\r\n\x1b[2m[Press Enter to try again]\x1b[0m\r\n`);
-      });
+      spawnPty,
+    );
+    // If nothing at all has been printed after a few seconds, say so.
+    const watchdog = setTimeout(() => {
+      if (!pty.hasOutput && !pty.isExited) {
+        debugLog(`pane ${paneId} no output after ${SILENCE_MS}ms pty=${pty.id ?? "none"}`);
+        setSilent(true);
+      }
+    }, SILENCE_MS);
 
     const input = term.onData((d) => {
-      if (!pty) {
+      if (pty.isExited) {
         // The shell is gone: Enter starts a new one.
         if (d === "\r") restartRef.current();
         return;
       }
       tracker.input();
-      void pty.write(d);
+      pty.write(d);
     });
-    const resize = term.onResize(({ cols, rows }) => void pty?.resize(cols, rows));
+    const resize = term.onResize(({ cols, rows }) => pty.resize(cols, rows));
     const onFocusIn = () => onFocusRef.current?.();
     el.addEventListener("focusin", onFocusIn);
     const observer = new ResizeObserver(() => {
@@ -159,13 +170,13 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
     observer.observe(el);
 
     return () => {
-      disposed = true;
       observer.disconnect();
       el.removeEventListener("focusin", onFocusIn);
       input.dispose();
       resize.dispose();
+      clearTimeout(watchdog);
       unregisterTerminal(paneId);
-      void pty?.kill();
+      pty.dispose();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
@@ -207,6 +218,14 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
   return (
     <div className="terminal-wrap">
       <div className="terminal-host" ref={host} data-pane-id={paneId} />
+      {silent && !exit && (
+        <div className="shell-exited">
+          <span className="shell-exited-hint">This shell has not printed anything yet.</span>
+          <button className="shell-exited-btn" onClick={() => restartRef.current()}>
+            Restart shell
+          </button>
+        </div>
+      )}
       {exit && (
         <div className="shell-exited">
           <button className="shell-exited-btn" onClick={() => restartRef.current()}>
