@@ -69,7 +69,7 @@ jobs:
           # TAURI_SIGNING_PRIVATE_KEY, APPLE_CERTIFICATE, WINDOWS_CERTIFICATE ...
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'Kiln ${{ github.ref_name }}'
+          releaseName: 'Kiln Terminal ${{ github.ref_name }}'
           releaseBody: 'See the assets to download and install.'
           releaseDraft: true
           prerelease: true

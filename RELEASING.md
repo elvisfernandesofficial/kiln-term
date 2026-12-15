@@ -34,7 +34,7 @@ git push --follow-tags origin main
 Then:
 
 1. Open the repo's **Actions** tab and watch the `release` run. All four jobs (Linux, Windows, macOS arm64, macOS Intel) take roughly 10 to 20 minutes. If one fails, read the log and fix on `main`; then delete the tag (`git push origin :refs/tags/v0.1.0` and `git tag -d v0.1.0`), reset the release commit if needed, and release again.
-2. When the run is green, open **Releases**. You will see a **Draft** named "Kiln v0.1.0" with the installers attached (`.msi` and `.exe` for Windows, `.dmg` for macOS, `.AppImage` and `.deb` for Linux).
+2. When the run is green, open **Releases**. You will see a **Draft** named "Kiln Terminal v0.1.0" with the installers attached (`.msi` and `.exe` for Windows, `.dmg` for macOS, `.AppImage` and `.deb` for Linux).
 3. **Test before you publish.** Download the Windows installer and the build for your own machine, install, and try: open a workspace, add tabs, `cd` somewhere, quit, relaunch and check the tab reopens in that directory. Windows and PowerShell are the least tested parts.
 4. Edit the draft: paste the relevant part of `CHANGELOG.md` as release notes, keep "Set as a pre-release" ticked, then click **Publish release**.
 
@@ -44,7 +44,7 @@ Builds are not code-signed yet, so the first launch shows a warning:
 
 - **Windows**: SmartScreen says "Windows protected your PC". Click *More info* then *Run anyway*.
 - **macOS**: Gatekeeper blocks the app. Right-click the app, choose *Open*, then *Open* again (or allow it in System Settings, Privacy & Security).
-- **Linux**: `chmod +x Kiln_*.AppImage`, then run it, or install the `.deb`.
+- **Linux**: `chmod +x Kiln*Terminal*.AppImage`, then run it, or install the `.deb`.
 
 Put this in your release notes. Signing later needs an Apple Developer account (macOS) and a code-signing certificate (Windows); the secrets can be added to the workflow where marked.
 

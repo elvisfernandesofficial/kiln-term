@@ -1,5 +1,7 @@
 # Kiln
 
+> Installed as **Kiln Terminal**, so searching "terminal" finds it.
+
 A workspace-first desktop terminal built with Tauri, xterm.js and a Rust pty backend.
 
 Status: early development (pre-beta). Roadmap and task board: see the [open issues](https://github.com/elvisfernandesofficial/kiln-term/issues) and [milestones](https://github.com/elvisfernandesofficial/kiln-term/milestones).
