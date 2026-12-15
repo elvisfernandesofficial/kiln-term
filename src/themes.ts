@@ -1,0 +1,25 @@
+import type { ITheme } from "@xterm/xterm";
+
+export const kilnDark: ITheme = {
+  background: "#16131a",
+  foreground: "#e8e3ee",
+  cursor: "#ff8a3d",
+  cursorAccent: "#16131a",
+  selectionBackground: "#ff8a3d44",
+  black: "#2a2530",
+  red: "#ff6b6b",
+  green: "#8fd694",
+  yellow: "#ffc857",
+  blue: "#6ea8fe",
+  magenta: "#c792ea",
+  cyan: "#5fd3d3",
+  white: "#e8e3ee",
+  brightBlack: "#5b5365",
+  brightRed: "#ff8787",
+  brightGreen: "#a9e5ad",
+  brightYellow: "#ffd98a",
+  brightBlue: "#8dbcff",
+  brightMagenta: "#d9afff",
+  brightCyan: "#85e6e6",
+  brightWhite: "#ffffff",
+};
