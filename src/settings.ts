@@ -11,6 +11,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "palette.open", title: "Command palette", defaultKey: "Mod+K" },
   { id: "tab.new", title: "New tab", defaultKey: "Mod+Shift+T" },
   { id: "tab.close", title: "Close tab", defaultKey: "Mod+Shift+W" },
+  { id: "tab.rename", title: "Rename tab", defaultKey: "F2" },
   { id: "tab.next", title: "Next tab", defaultKey: "Ctrl+Tab" },
   { id: "tab.prev", title: "Previous tab", defaultKey: "Ctrl+Shift+Tab" },
   { id: "workspace.new", title: "New workspace", defaultKey: "Mod+Shift+N" },

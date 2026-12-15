@@ -1,3 +1,4 @@
+import { isColorId } from "./colors";
 import { defaultSettings, sanitizeSettings, type Settings } from "./settings";
 
 export interface Tab {
@@ -5,6 +6,8 @@ export interface Tab {
   title: string;
   /** Last known working directory; used to reopen the tab where it was. */
   cwd?: string;
+  /** Accent colour id from colors.ts. */
+  color?: string;
 }
 
 export interface Workspace {
@@ -13,6 +16,7 @@ export interface Workspace {
   tabs: Tab[];
   activeTabId: string;
   createdAt: number;
+  color?: string;
 }
 
 export interface AppState {
@@ -28,11 +32,15 @@ export type Action =
   | { type: "workspace/duplicate"; id: string }
   | { type: "workspace/delete"; id: string }
   | { type: "workspace/switch"; id: string }
+  | { type: "workspace/color"; id: string; color?: string }
   | { type: "workspace/reorder"; from: number; to: number }
   | { type: "tab/add"; cwd?: string }
   | { type: "tab/close"; id: string }
   | { type: "tab/select"; id: string }
   | { type: "tab/rename"; id: string; title: string }
+  | { type: "tab/duplicate"; id: string }
+  | { type: "tab/closeOthers"; id: string }
+  | { type: "tab/color"; id: string; color?: string }
   | { type: "tab/reorder"; from: number; to: number }
   | { type: "tab/cwd"; id: string; cwd: string }
   | { type: "settings/update"; patch: Partial<Settings> };
@@ -68,6 +76,7 @@ export function sanitize(raw: unknown): AppState | null {
         id: t.id,
         title: typeof t.title === "string" ? t.title : "Terminal",
         cwd: typeof t.cwd === "string" ? t.cwd : undefined,
+        color: isColorId(t.color) ? t.color : undefined,
       }));
     if (tabs.length === 0) tabs.push(newTab());
     const activeTabId = tabs.some((t) => t.id === w.activeTabId) ? w.activeTabId : tabs[0].id;
@@ -77,6 +86,7 @@ export function sanitize(raw: unknown): AppState | null {
       tabs,
       activeTabId,
       createdAt: typeof w.createdAt === "number" ? w.createdAt : Date.now(),
+      color: isColorId(w.color) ? w.color : undefined,
     });
   }
   if (workspaces.length === 0) return null;
@@ -157,6 +167,13 @@ export function reducer(state: AppState, action: Action): AppState {
           : state.activeWorkspaceId;
       return { ...state, workspaces, activeWorkspaceId };
     }
+    case "workspace/color": {
+      const color = isColorId(action.color) ? action.color : undefined;
+      return {
+        ...state,
+        workspaces: state.workspaces.map((w) => (w.id === action.id ? { ...w, color } : w)),
+      };
+    }
     case "workspace/switch":
       return state.workspaces.some((w) => w.id === action.id)
         ? { ...state, activeWorkspaceId: action.id }
@@ -189,6 +206,25 @@ export function reducer(state: AppState, action: Action): AppState {
         const title = action.title.trim();
         if (!title) return w;
         return { ...w, tabs: w.tabs.map((t) => (t.id === action.id ? { ...t, title } : t)) };
+      });
+    case "tab/duplicate":
+      return updateActive(state, (w) => {
+        const idx = w.tabs.findIndex((t) => t.id === action.id);
+        if (idx < 0) return w;
+        const copy = { ...w.tabs[idx], id: uid() };
+        const tabs = w.tabs.slice();
+        tabs.splice(idx + 1, 0, copy);
+        return { ...w, tabs, activeTabId: copy.id };
+      });
+    case "tab/closeOthers":
+      return updateActive(state, (w) => {
+        const keep = w.tabs.find((t) => t.id === action.id);
+        return keep ? { ...w, tabs: [keep], activeTabId: keep.id } : w;
+      });
+    case "tab/color":
+      return updateActive(state, (w) => {
+        const color = isColorId(action.color) ? action.color : undefined;
+        return { ...w, tabs: w.tabs.map((t) => (t.id === action.id ? { ...t, color } : t)) };
       });
     case "tab/reorder":
       return updateActive(state, (w) => ({ ...w, tabs: move(w.tabs, action.from, action.to) }));

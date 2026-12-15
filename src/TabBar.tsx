@@ -1,15 +1,19 @@
 import { useState } from "react";
 import type { Action, Tab } from "./state";
 import { EditableText } from "./EditableText";
+import { colorHex } from "./colors";
+import type { MenuItem } from "./ContextMenu";
 
 interface Props {
   tabs: Tab[];
   activeId: string;
   dispatch: (a: Action) => void;
+  renaming: string | null;
+  setRenaming: (id: string | null) => void;
+  openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
 }
 
-export function TabBar({ tabs, activeId, dispatch }: Props) {
-  const [renaming, setRenaming] = useState<string | null>(null);
+export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu }: Props) {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
   return (
@@ -28,6 +32,19 @@ export function TabBar({ tabs, activeId, dispatch }: Props) {
           onClick={() => dispatch({ type: "tab/select", id: t.id })}
           onDoubleClick={() => setRenaming(t.id)}
           onAuxClick={(e) => e.button === 1 && dispatch({ type: "tab/close", id: t.id })}
+          style={t.color ? ({ "--tab-color": colorHex(t.color) } as React.CSSProperties) : undefined}
+          data-color={t.color}
+          onContextMenu={(e) =>
+            openMenu(e, [
+              { kind: "item", label: "Rename", run: () => setRenaming(t.id) },
+              { kind: "item", label: "Duplicate", run: () => dispatch({ type: "tab/duplicate", id: t.id }) },
+              { kind: "separator" },
+              { kind: "colors", current: t.color, onPick: (color) => dispatch({ type: "tab/color", id: t.id, color }) },
+              { kind: "separator" },
+              { kind: "item", label: "Close", run: () => dispatch({ type: "tab/close", id: t.id }) },
+              { kind: "item", label: "Close others", disabled: tabs.length < 2, run: () => dispatch({ type: "tab/closeOthers", id: t.id }) },
+            ])
+          }
         >
           <EditableText
             value={t.title}
