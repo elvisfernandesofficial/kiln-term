@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.5](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.4...v0.1.5) (2026-12-15)
+
+### Features
+
+* **updater:** add updater public key ([#63](https://github.com/elvisfernandesofficial/kiln-term/issues/63)) ([aaae092](https://github.com/elvisfernandesofficial/kiln-term/commit/aaae0921731689ddcb7558cf8f2e2023880bcc67))
+* winget, Scoop and Homebrew packaging ([#62](https://github.com/elvisfernandesofficial/kiln-term/issues/62)) ([7aca699](https://github.com/elvisfernandesofficial/kiln-term/commit/7aca69960f48d860cd30e5abca8fb944556484cc)), references [#44](https://github.com/elvisfernandesofficial/kiln-term/issues/44)
+
 ## [0.1.4](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.3...v0.1.4) (2026-12-15)
 
 ## [0.1.3](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.2...v0.1.3) (2026-12-15)
