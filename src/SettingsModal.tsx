@@ -66,6 +66,14 @@ export function SettingsModal({ settings, shells, onChange, onClose }: Props) {
             </label>
           )}
           <label className="row">
+            <span>Run startup commands when Kiln restores terminals</span>
+            <input
+              type="checkbox"
+              checked={settings.startupOnRestore}
+              onChange={(e) => onChange({ startupOnRestore: e.target.checked })}
+            />
+          </label>
+          <label className="row">
             <span>Font size</span>
             <input
               type="number"

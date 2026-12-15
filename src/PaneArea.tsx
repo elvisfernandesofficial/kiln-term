@@ -2,6 +2,7 @@ import { useRef } from "react";
 import type { MenuItem } from "./ContextMenu";
 import { computeLayout, leaves, type DividerLayout, type PaneNode } from "./panes";
 import { TerminalView } from "./TerminalView";
+import { startupSummary } from "./startup";
 
 interface Props {
   root: PaneNode;
@@ -19,6 +20,13 @@ interface Props {
   onSplit: (paneId: string, dir: "row" | "column") => void;
   onClosePane: (paneId: string) => void;
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
+  /** False while this workspace's startup commands are blocked. */
+  startupTrusted: boolean;
+  /** Panes that were loaded from saved state at launch. */
+  restored: ReadonlySet<string>;
+  startupOnRestore: boolean;
+  onEditStartup: (paneId: string) => void;
+  onRunStartup: (paneId: string) => void;
 }
 
 const pct = (n: number) => `${n * 100}%`;
@@ -28,7 +36,7 @@ const pct = (n: number) => `${n * 100}%`;
  * positioned terminals (keyed by pane id) so that splitting or closing a pane
  * never remounts, and therefore never restarts, the other shells.
  */
-export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu }: Props) {
+export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu, startupTrusted, restored, startupOnRestore, onEditStartup, onRunStartup }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const layout = computeLayout(root);
   const all = leaves(root);
@@ -70,6 +78,9 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
                 { kind: "item", label: "Split right", run: () => onSplit(l.id, "row") },
                 { kind: "item", label: "Split down", run: () => onSplit(l.id, "column") },
                 { kind: "separator" },
+                { kind: "item", label: l.startup ? "Edit startup command…" : "Set startup command…", run: () => onEditStartup(l.id) },
+                ...(l.startup ? [{ kind: "item", label: "Run startup command now", disabled: !startupTrusted, run: () => onRunStartup(l.id) } as MenuItem] : []),
+                { kind: "separator" },
                 { kind: "item", label: "Close pane", danger: true, disabled: !multi, run: () => onClosePane(l.id) },
               ])
             }
@@ -81,6 +92,16 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
                 <button className="pane-btn pane-btn-close" title="Close pane (Ctrl+Shift+X)" aria-label="Close pane" onClick={() => onClosePane(l.id)}>×</button>
               </div>
             )}
+            {l.startup && (
+              <button
+                className={`pane-startup${startupTrusted ? "" : " blocked"}`}
+                title={`${startupTrusted ? "Startup command" : "Startup command (blocked, not allowed yet)"}: ${startupSummary(l.startup)}\nClick to edit`}
+                aria-label="Startup command"
+                onClick={() => onEditStartup(l.id)}
+              >
+                {startupTrusted ? "⚡" : "⚠"}
+              </button>
+            )}
             <TerminalView
               paneId={l.id}
               themeId={themeId}
@@ -89,6 +110,10 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
               shell={l.shell ?? defaultShell}
               cwd={l.cwd}
               currentCwd={l.cwd}
+              startup={l.startup}
+              startupTrusted={startupTrusted}
+              restored={restored.has(l.id)}
+              startupOnRestore={startupOnRestore}
               active={active}
               focused={l.id === focusedPane}
               onFocusPane={() => onFocusPane(l.id)}

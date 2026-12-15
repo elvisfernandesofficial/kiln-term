@@ -5,6 +5,7 @@ import {
   cloneTree, findLeaf, leaves, mapLeaf, neighbor, removeLeaf, sanitizeNode, setRatio, splitLeaf,
   type FocusDir, type Leaf, type PaneNode, type SplitDir,
 } from "./panes";
+import { cleanStartup } from "./startup";
 import { defaultSettings, sanitizeSettings, type Settings } from "./settings";
 
 export interface Tab {
@@ -29,6 +30,11 @@ export interface Workspace {
   activeTabId: string;
   createdAt: number;
   color?: string;
+  /**
+   * Set on imported workspaces whose startup commands the user has not allowed.
+   * While set, no startup command in this workspace runs.
+   */
+  startupUntrusted?: boolean;
   icon?: string;
 }
 
@@ -48,6 +54,10 @@ export type Action =
   | { type: "workspace/color"; id: string; color?: string }
   | { type: "workspace/icon"; id: string; icon?: string }
   | { type: "workspace/reorder"; from: number; to: number }
+  | { type: "workspace/add"; workspaces: Workspace[]; onClash: "rename" | "replace" }
+  | { type: "workspace/trust"; id: string; trusted: boolean }
+  | { type: "workspace/clearStartup"; id: string }
+  | { type: "pane/startup"; id: string; startup?: string }
   | { type: "tab/add"; cwd?: string; shell?: string }
   | { type: "tab/close"; id: string }
   | { type: "tab/select"; id: string }
@@ -130,6 +140,7 @@ export function sanitize(raw: unknown): AppState | null {
       activeTabId,
       createdAt: typeof w.createdAt === "number" ? w.createdAt : Date.now(),
       color: isColorId(w.color) ? w.color : undefined,
+      startupUntrusted: w.startupUntrusted === true ? true : undefined,
       icon: sanitizeIcon(w.icon),
     });
   }
@@ -140,6 +151,11 @@ export function sanitize(raw: unknown): AppState | null {
   return { version: 1, workspaces, activeWorkspaceId, settings: sanitizeSettings(r.settings) };
 }
 
+function clearStartup(n: PaneNode): PaneNode {
+  if (n.kind === "leaf") return n.startup ? { ...n, startup: undefined } : n;
+  return { ...n, a: clearStartup(n.a), b: clearStartup(n.b) };
+}
+
 function move<T>(list: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
   const next = list.slice();
@@ -148,7 +164,7 @@ function move<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
-function uniqueName(base: string, existing: Workspace[]): string {
+export function uniqueName(base: string, existing: Workspace[]): string {
   const names = new Set(existing.map((w) => w.name));
   if (!names.has(base)) return base;
   for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
@@ -213,6 +229,8 @@ export function reducer(state: AppState, action: Action): AppState {
         tabs,
         activeTabId: idMap.get(src.activeTabId) ?? tabs[0].id,
         createdAt: Date.now(),
+        // A copy of a workspace whose startup commands are blocked stays blocked.
+        startupUntrusted: src.startupUntrusted,
         color: src.color,
         icon: src.icon,
       };
@@ -243,6 +261,49 @@ export function reducer(state: AppState, action: Action): AppState {
         workspaces: state.workspaces.map((w) => (w.id === action.id ? { ...w, color } : w)),
       };
     }
+    case "workspace/add": {
+      if (action.workspaces.length === 0) return state;
+      let list = state.workspaces.slice();
+      const added: Workspace[] = [];
+      for (const w of action.workspaces) {
+        const clash = list.findIndex((x) => x.name === w.name);
+        if (clash >= 0 && action.onClash === "replace") {
+          added.push(w);
+          list[clash] = w;
+          // Any further workspaces with the same name are dropped by name below.
+          list = list.filter((x, i) => i === clash || x.name !== w.name);
+        } else {
+          const named = { ...w, name: uniqueName(w.name, list) };
+          added.push(named);
+          list.push(named);
+        }
+      }
+      return { ...state, workspaces: list, activeWorkspaceId: added[0].id };
+    }
+    case "workspace/trust":
+      return {
+        ...state,
+        workspaces: state.workspaces.map((w) =>
+          w.id === action.id ? { ...w, startupUntrusted: action.trusted ? undefined : true } : w,
+        ),
+      };
+    case "workspace/clearStartup":
+      return {
+        ...state,
+        workspaces: state.workspaces.map((w) => {
+          if (w.id !== action.id) return w;
+          const tabs = w.tabs.map((t) => ({ ...t, root: clearStartup(t.root) }));
+          return { ...w, tabs, startupUntrusted: undefined };
+        }),
+      };
+    case "pane/startup":
+      return mapTabs(state, (t) => {
+        const leaf = findLeaf(t.root, action.id);
+        if (!leaf) return t;
+        const startup = cleanStartup(action.startup);
+        if (leaf.startup === startup) return t;
+        return { ...t, root: mapLeaf(t.root, action.id, (l) => ({ ...l, startup })) };
+      });
     case "workspace/icon": {
       const icon = sanitizeIcon(action.icon);
       return {

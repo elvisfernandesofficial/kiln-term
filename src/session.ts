@@ -8,7 +8,16 @@ export interface SessionOptions extends SpawnOptions {
   onError?: (e: unknown) => void;
   onKill?: (id: string, why: "disposed-before-ready" | "disposed") => void;
   onFirstOutput?: () => void;
+  /** Keystrokes to type once the shell has settled (a startup command). */
+  startup?: string;
+  /** Called after the startup command was typed. */
+  onStartupSent?: () => void;
 }
+
+/** The shell counts as ready once it has been quiet this long after printing. */
+export const STARTUP_IDLE_MS = 300;
+/** Give up waiting for a quiet moment after this long and type anyway. */
+export const STARTUP_MAX_MS = 4000;
 
 /**
  * One shell attached to one terminal view.
@@ -30,6 +39,9 @@ export class PtySession {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private gotOutput = false;
   private exited = false;
+  private startupPending = false;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private maxTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly opts: SessionOptions,
@@ -63,11 +75,13 @@ export class PtySession {
           this.opts.onFirstOutput?.();
         }
         this.opts.onData(b);
+        if (this.startupPending && this.handle) this.armIdle();
       },
       onExit: (code) => {
         if (this.disposed) return;
         this.exited = true;
         this.handle = null;
+        this.cancelStartup();
         this.opts.onExit(code);
       },
       onCwdFallback: (a, b) => {
@@ -87,11 +101,40 @@ export class PtySession {
         void h.resize(this.size.cols, this.size.rows);
         for (const d of q) void h.write(d);
         this.opts.onReady?.(h);
+        if (this.opts.startup) this.armStartup();
       },
       (e) => {
         if (!this.disposed) this.opts.onError?.(e);
       },
     );
+  }
+
+  private armStartup(): void {
+    this.startupPending = true;
+    this.maxTimer = setTimeout(() => this.sendStartup(), STARTUP_MAX_MS);
+    // If the shell has already printed something, wait for it to go quiet;
+    // otherwise the first output starts the wait.
+    if (this.gotOutput) this.armIdle();
+  }
+
+  private armIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => this.sendStartup(), STARTUP_IDLE_MS);
+  }
+
+  private cancelStartup(): void {
+    this.startupPending = false;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.maxTimer) clearTimeout(this.maxTimer);
+    this.idleTimer = this.maxTimer = null;
+  }
+
+  private sendStartup(): void {
+    if (!this.startupPending) return;
+    this.cancelStartup();
+    if (this.disposed || this.exited || !this.handle || !this.opts.startup) return;
+    void this.handle.write(this.opts.startup);
+    this.opts.onStartupSent?.();
   }
 
   write(d: string): void {
@@ -108,6 +151,7 @@ export class PtySession {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelStartup();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.queued = [];

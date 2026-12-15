@@ -38,6 +38,8 @@ export interface Settings {
   sidebarVisible: boolean;
   /** Shell id used for new terminals; unset means the system default. */
   defaultShell?: string;
+  /** Also run startup commands when Kiln restores terminals at launch (otherwise only for new ones). */
+  startupOnRestore: boolean;
   /** Overrides by action id; an empty string means "unbound". */
   keybindings: Record<string, string>;
 }
@@ -46,6 +48,7 @@ export const defaultSettings = (): Settings => ({
   themeId: defaultThemeId,
   fontSize: 14,
   sidebarVisible: true,
+  startupOnRestore: false,
   keybindings: {},
 });
 
@@ -63,6 +66,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     themeId: themes.some((t) => t.id === r.themeId) ? (r.themeId as string) : d.themeId,
     fontSize: typeof r.fontSize === "number" ? Math.min(32, Math.max(8, Math.round(r.fontSize))) : d.fontSize,
     sidebarVisible: typeof r.sidebarVisible === "boolean" ? r.sidebarVisible : d.sidebarVisible,
+    startupOnRestore: typeof r.startupOnRestore === "boolean" ? r.startupOnRestore : d.startupOnRestore,
     defaultShell: typeof r.defaultShell === "string" && r.defaultShell && r.defaultShell.length < 512 ? r.defaultShell : undefined,
     keybindings,
   };
