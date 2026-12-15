@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.3](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.2...v0.1.3) (2026-12-15)
+
+### Features
+
+* in-app auto-update via the Tauri updater (closes [#20](https://github.com/elvisfernandesofficial/kiln-term/issues/20)) ([#59](https://github.com/elvisfernandesofficial/kiln-term/issues/59)) ([c39f392](https://github.com/elvisfernandesofficial/kiln-term/commit/c39f3924040eb81827d983ba8bea6ee98b33e6b5))
+* landing page in site/ with GitHub Pages workflow (closes [#43](https://github.com/elvisfernandesofficial/kiln-term/issues/43)) ([#58](https://github.com/elvisfernandesofficial/kiln-term/issues/58)) ([ba9cd68](https://github.com/elvisfernandesofficial/kiln-term/commit/ba9cd68d39f29815cec88eeca49ff2169ad5496e))
+
+### Bug Fixes
+
+* **ci:** split Pages workflow into build and deploy jobs ([#61](https://github.com/elvisfernandesofficial/kiln-term/issues/61)) ([0293d7b](https://github.com/elvisfernandesofficial/kiln-term/commit/0293d7b0b93ceed1dc0152944b05493c561d5252)), closes [#60](https://github.com/elvisfernandesofficial/kiln-term/issues/60)
+
 ## [0.1.2](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.1...v0.1.2) (2026-12-15)
 
 ### Features
