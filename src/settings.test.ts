@@ -36,4 +36,11 @@ describe("sanitizeSettings", () => {
     expect(s.fontSize).toBe(32);
     expect(s.keybindings).toEqual({ "tab.new": "Mod+T" });
   });
+
+  it("keeps automatic updates on by default and respects an explicit choice", () => {
+    expect(defaultSettings().autoUpdate).toBe(true);
+    expect(sanitizeSettings({}).autoUpdate).toBe(true);
+    expect(sanitizeSettings({ autoUpdate: false }).autoUpdate).toBe(false);
+    expect(sanitizeSettings({ autoUpdate: "no" }).autoUpdate).toBe(true);
+  });
 });

@@ -3,6 +3,9 @@ name: release
 # The release body repeats docs/unsigned-warning.md; keep them in sync.
 # After all builds, the `checksums` job attaches SHA256SUMS (and SHA256SUMS.minisig when
 # the MINISIGN_KEY secret exists) to the same draft release.
+# In-app updates: when the repo secret TAURI_SIGNING_PRIVATE_KEY exists, the build also makes
+# signed update bundles and uploads latest.json (the file the app checks). Without the secret
+# that part is skipped and releases work exactly as before. See RELEASING.md, "In-app updates".
 # Builds installers for Windows (.msi/.exe), macOS (.dmg) and Linux (.AppImage/.deb)
 # when a version tag like v0.1.0 is pushed. Can also be run manually.
 on:
@@ -28,6 +31,9 @@ jobs:
           - platform: macos-15-intel   # Intel
             args: '--target x86_64-apple-darwin'
     runs-on: ${{ matrix.platform }}
+    env:
+      # Secrets cannot be tested in `if:` or `args:` directly, so turn presence into a flag.
+      UPDATER_KEY_SET: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -60,6 +66,12 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
+      - name: Updater signing status
+        if: steps.app.outputs.present == 'true'
+        shell: bash
+        run: |
+          if [ "$UPDATER_KEY_SET" = 'true' ]; then echo 'Updater key found: building signed update bundles and latest.json.'; else echo '::warning::TAURI_SIGNING_PRIVATE_KEY is not set, so this release will NOT offer in-app updates. See RELEASING.md.'; fi
+
       - name: Install frontend dependencies
         if: steps.app.outputs.present == 'true'
         run: npm ci
@@ -68,8 +80,10 @@ jobs:
         if: steps.app.outputs.present == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional signing, add these secrets later:
-          # TAURI_SIGNING_PRIVATE_KEY, APPLE_CERTIFICATE, WINDOWS_CERTIFICATE ...
+          # In-app update signing (free, separate from OS code signing). Optional until set up.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # OS code signing, add later: APPLE_CERTIFICATE, WINDOWS_CERTIFICATE ...
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Kiln Terminal ${{ github.ref_name }}'
@@ -99,7 +113,8 @@ jobs:
             > - Linux: `sha256sum -c SHA256SUMS --ignore-missing`
           releaseDraft: true
           prerelease: true
-          args: ${{ matrix.args }}
+          # tauri.updater.conf.json turns on the signed update bundles; only used when the key exists.
+          args: ${{ matrix.args }} ${{ env.UPDATER_KEY_SET == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
 
   # Runs once, after every platform build succeeded. Works on the draft release the
   # build jobs created: downloads every asset, writes SHA256SUMS, uploads it back.

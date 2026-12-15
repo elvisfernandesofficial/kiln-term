@@ -37,7 +37,46 @@ Then:
 2. When the run is green, open **Releases**. You will see a **Draft** named "Kiln Terminal v0.1.0" with the installers attached (`.msi` and `.exe` for Windows, `.dmg` for macOS, `.AppImage` and `.deb` for Linux).
 3. **Test before you publish.** Download the Windows installer and the build for your own machine, install, and try: open a workspace, add tabs, `cd` somewhere, quit, relaunch and check the tab reopens in that directory. Windows and PowerShell are the least tested parts.
 4. Check the draft also has `SHA256SUMS` (made by the `checksums` job, which runs after all four builds; `SHA256SUMS.minisig` appears too once signing is set up below). Quick check on your machine: download `SHA256SUMS` and the installer, then `Get-FileHash` / `sha256sum -c` as in the README's "Verify your download".
-5. Edit the draft: paste the relevant part of `CHANGELOG.md` **below** the existing "Unsigned beta: security warnings are expected" note (it is added automatically by `release.yml`; double check it is still there and still accurate, and remove it only once installers are signed). Keep "Set as a pre-release" ticked, then click **Publish release**.
+5. Edit the draft (if you want this release to reach people through in-app updates, see "In-app updates" below): paste the relevant part of `CHANGELOG.md` **below** the existing "Unsigned beta: security warnings are expected" note (it is added automatically by `release.yml`; double check it is still there and still accurate, and remove it only once installers are signed). Keep "Set as a pre-release" ticked for a release that should not update anyone yet (updates only follow releases published as latest), then click **Publish release**.
+
+## In-app updates (automatic updates inside Kiln)
+
+Kiln can check GitHub for a newer version and offer "Update and restart" in a small banner. It asks before restarting, because that stops programs running in terminals (workspaces, tabs and folders come back on their own). Users can turn the automatic check off in Settings ("Check for updates automatically"), and "Check for updates…" is in the command palette.
+
+This uses a **separate, free update-signing key**, not OS code signing (SmartScreen/Gatekeeper warnings are unaffected, see issue #21). The app only installs updates signed by your key, so nobody else can push a fake update. Until you finish the one-time setup below, releases still work; they just do not offer updates, and the app quietly skips update checks.
+
+### One-time setup (about 10 minutes)
+
+1. **Make the key pair** on your computer. In PowerShell, in the repo folder:
+   ```sh
+   npx tauri signer generate -w $HOME\.tauri\kiln.key
+   ```
+   (macOS/Linux: `-w ~/.tauri/kiln.key`.) It asks for a password; choose one and save it in your password manager. It creates two files: `kiln.key` (the **private** key) and `kiln.key.pub` (the **public** key).
+2. **Back up `kiln.key` and the password** somewhere safe (password manager, encrypted backup). **If you lose either one, nobody who already installed Kiln can ever update again; they would have to download a new installer by hand.** Never commit `kiln.key` or paste it anywhere public.
+3. **Put the public key in the app.** Open `kiln.key.pub`, copy the whole text (one long line), and in `src-tauri/tauri.conf.json` replace `REPLACE_WITH_UPDATER_PUBLIC_KEY` with it. The public key is safe to commit. Put that change through a PR (or tell me and I will do it for you).
+4. **Add two GitHub secrets**: repo Settings, Secrets and variables, Actions, New repository secret.
+   - `TAURI_SIGNING_PRIVATE_KEY`: the **full contents** of `kiln.key` (PowerShell: `Get-Content $HOME\.tauri\kiln.key -Raw | Set-Clipboard`, then paste).
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password from step 1.
+5. Release as usual. The `release` run now also builds the signed update files and attaches `latest.json` and `.sig` files to the draft. The run log says "Updater key found" (or warns that the key is missing).
+
+### Every release that should update users
+
+- Publish the draft **without** "Set as a pre-release" ticked, and leave "Set as the latest release" ticked. The app looks at `releases/latest/download/latest.json`, and GitHub's "latest" never includes pre-releases or drafts, so a pre-release will not reach anyone's app. (The unsigned-warning text in the release body can stay.)
+- The repo must be **public** so the app can read the release without logging in.
+- Check the published release has `latest.json`, and `.sig` files next to the installers (for example `Kiln.Terminal_0.1.4_x64-setup.exe.sig`).
+
+### Limits to know
+
+- Updates only reach people who already have a version **with** this feature. v0.1.2 and older have no updater, so those users install the first updating version by hand once. After that they update from inside Kiln.
+- The first updating release only updates users **from that version onward**.
+- On Windows the installer closes Kiln, installs, and reopens it. On macOS the app is replaced and relaunched. On Linux only the AppImage updates itself; `.deb` users reinstall by hand.
+
+### Checking it works end to end
+
+1. Finish the one-time setup, then release (for example) v0.1.3 and publish it as latest (not pre-release). Install v0.1.3 on your machine.
+2. Make a small visible change, run `npm run release`, push the tag, wait for the run, and publish v0.1.4 as latest.
+3. Open the installed v0.1.3. Within about 10 seconds (or via the palette, "Check for updates…") the banner "Kiln Terminal 0.1.4 is available" should appear. Click **Update and restart**, watch the progress, then **Restart now** and confirm. Kiln reopens as 0.1.4 with your tabs and folders restored.
+4. Also try: **Later** (banner goes away until the next launch), **Release notes**, and turning the Settings checkbox off (no banner after a restart). If something fails, the debug log ("Show debug log location" in the palette) has a line starting `update check failed`.
 
 ## Checksums and signatures
 

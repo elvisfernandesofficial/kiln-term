@@ -40,6 +40,8 @@ export interface Settings {
   defaultShell?: string;
   /** Also run startup commands when Kiln restores terminals at launch (otherwise only for new ones). */
   startupOnRestore: boolean;
+  /** Check for new Kiln versions in the background (on by default). */
+  autoUpdate: boolean;
   /** Overrides by action id; an empty string means "unbound". */
   keybindings: Record<string, string>;
 }
@@ -49,6 +51,7 @@ export const defaultSettings = (): Settings => ({
   fontSize: 14,
   sidebarVisible: true,
   startupOnRestore: false,
+  autoUpdate: true,
   keybindings: {},
 });
 
@@ -67,6 +70,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     fontSize: typeof r.fontSize === "number" ? Math.min(32, Math.max(8, Math.round(r.fontSize))) : d.fontSize,
     sidebarVisible: typeof r.sidebarVisible === "boolean" ? r.sidebarVisible : d.sidebarVisible,
     startupOnRestore: typeof r.startupOnRestore === "boolean" ? r.startupOnRestore : d.startupOnRestore,
+    autoUpdate: typeof r.autoUpdate === "boolean" ? r.autoUpdate : d.autoUpdate,
     defaultShell: typeof r.defaultShell === "string" && r.defaultShell && r.defaultShell.length < 512 ? r.defaultShell : undefined,
     keybindings,
   };

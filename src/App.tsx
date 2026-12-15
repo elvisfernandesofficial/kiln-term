@@ -20,9 +20,11 @@ import { findLeaf, leaves } from "./panes";
 import { startupInput } from "./startup";
 import { buildWorkspaces, exportFileName, exportWorkspaces, parsePortable, stringifyPortable, type PortableFile } from "./portable";
 import { openTextFile, saveTextFile } from "./portableIO";
-import { ImportDialog, StartupEditor, StartupReview, type ImportChoice } from "./dialogs";
+import { ImportDialog, ReleaseNotesDialog, RestartDialog, StartupEditor, StartupReview, type ImportChoice } from "./dialogs";
+import { UpdateBanner } from "./UpdateBanner";
+import { useUpdates } from "./useUpdates";
 
-type Overlay = "palette" | "history" | "settings" | "icon" | "startup" | "import" | "review" | null;
+type Overlay = "palette" | "history" | "settings" | "icon" | "startup" | "import" | "review" | "restart" | "notes" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 
 export default function App() {
@@ -76,6 +78,7 @@ function Main({ initial }: { initial: AppState }) {
     const t = setTimeout(() => setNotice(null), 7000);
     return () => clearTimeout(t);
   }, [notice]);
+  const updates = useUpdates(state.settings.autoUpdate, setNotice);
   const [startupPane, setStartupPane] = useState<string | null>(null);
   const [reviewWs, setReviewWs] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<{ file: PortableFile; name: string } | null>(null);
@@ -246,6 +249,7 @@ function Main({ initial }: { initial: AppState }) {
       hint: displayCombo(bindingFor(settings, a.id)),
       run: () => runAction(a.id),
     }));
+    items.push({ id: "update.check", title: "Check for updates…", run: () => void updates.check() });
     items.push({
       id: "debug.log",
       title: "Show debug log location",
@@ -290,7 +294,7 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `theme:${t.id}`, title: `Theme: ${t.name}`, run: () => dispatch({ type: "settings/update", patch: { themeId: t.id } }) });
     }
     return items;
-  }, [settings, state.workspaces, active, runAction, shells, pickIcon, exportWs, importWs, editStartup, runStartupNow, activePane]);
+  }, [settings, state.workspaces, active, runAction, shells, pickIcon, exportWs, importWs, editStartup, runStartupNow, activePane, updates.check]);
 
   const historyItems = useMemo<PaletteItem[]>(
     () =>
@@ -314,6 +318,15 @@ function Main({ initial }: { initial: AppState }) {
             <span>⚠ This workspace has startup commands that are blocked. They will not run until you allow them.</span>
             <button className="btn" onClick={() => { setReviewWs(active.id); setOverlay("review"); }}>Review…</button>
           </div>
+        )}
+        {updates.status && (
+          <UpdateBanner
+            status={updates.status}
+            onUpdate={() => void updates.download()}
+            onRestart={() => setOverlay("restart")}
+            onLater={updates.later}
+            onNotes={() => setOverlay("notes")}
+          />
         )}
         <div className="terminals">
           {findOpen && (
@@ -434,8 +447,20 @@ function Main({ initial }: { initial: AppState }) {
           settings={settings}
           shells={shells}
           onChange={(patch) => dispatch({ type: "settings/update", patch })}
+          onCheckUpdates={() => void updates.check()}
           onClose={closeOverlay}
         />
+      )}
+      {overlay === "restart" && updates.status && (
+        <RestartDialog
+          version={updates.status.version}
+          terminals={state.workspaces.filter((w) => launched.has(w.id)).reduce((n, w) => n + w.tabs.reduce((m, t) => m + leaves(t.root).length, 0), 0)}
+          onRestart={() => { setOverlay(null); void updates.restart(); }}
+          onClose={closeOverlay}
+        />
+      )}
+      {overlay === "notes" && updates.status?.kind === "available" && (
+        <ReleaseNotesDialog version={updates.status.version} notes={updates.status.notes} onClose={closeOverlay} />
       )}
     </div>
   );
