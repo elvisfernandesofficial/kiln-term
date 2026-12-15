@@ -1,4 +1,5 @@
 import { isColorId } from "./colors";
+import { sanitizeIcon } from "./icons";
 import { acceptCwd, cleanCwd } from "./cwd";
 import {
   cloneTree, findLeaf, leaves, mapLeaf, neighbor, removeLeaf, sanitizeNode, setRatio, splitLeaf,
@@ -17,6 +18,8 @@ export interface Tab {
   focusedPane: string;
   /** Accent colour id from colors.ts. */
   color?: string;
+  /** Built-in icon id or a single emoji (see icons.tsx). */
+  icon?: string;
 }
 
 export interface Workspace {
@@ -26,6 +29,7 @@ export interface Workspace {
   activeTabId: string;
   createdAt: number;
   color?: string;
+  icon?: string;
 }
 
 export interface AppState {
@@ -42,6 +46,7 @@ export type Action =
   | { type: "workspace/delete"; id: string }
   | { type: "workspace/switch"; id: string }
   | { type: "workspace/color"; id: string; color?: string }
+  | { type: "workspace/icon"; id: string; icon?: string }
   | { type: "workspace/reorder"; from: number; to: number }
   | { type: "tab/add"; cwd?: string; shell?: string }
   | { type: "tab/close"; id: string }
@@ -50,6 +55,7 @@ export type Action =
   | { type: "tab/duplicate"; id: string }
   | { type: "tab/closeOthers"; id: string }
   | { type: "tab/color"; id: string; color?: string }
+  | { type: "tab/icon"; id: string; icon?: string }
   | { type: "tab/reorder"; from: number; to: number }
   | { type: "pane/split"; dir: SplitDir; shell?: string; id?: string }
   | { type: "pane/close"; id?: string }
@@ -110,6 +116,7 @@ export function sanitize(raw: unknown): AppState | null {
           title: typeof t.title === "string" ? t.title : "Terminal",
           cwd: findLeaf(root, focusedPane)?.cwd ?? cwd,
           color: isColorId(t.color) ? t.color : undefined,
+          icon: sanitizeIcon(t.icon),
           root,
           focusedPane,
         };
@@ -123,6 +130,7 @@ export function sanitize(raw: unknown): AppState | null {
       activeTabId,
       createdAt: typeof w.createdAt === "number" ? w.createdAt : Date.now(),
       color: isColorId(w.color) ? w.color : undefined,
+      icon: sanitizeIcon(w.icon),
     });
   }
   if (workspaces.length === 0) return null;
@@ -205,6 +213,8 @@ export function reducer(state: AppState, action: Action): AppState {
         tabs,
         activeTabId: idMap.get(src.activeTabId) ?? tabs[0].id,
         createdAt: Date.now(),
+        color: src.color,
+        icon: src.icon,
       };
       const idx = state.workspaces.indexOf(src);
       const workspaces = state.workspaces.slice();
@@ -231,6 +241,13 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         workspaces: state.workspaces.map((w) => (w.id === action.id ? { ...w, color } : w)),
+      };
+    }
+    case "workspace/icon": {
+      const icon = sanitizeIcon(action.icon);
+      return {
+        ...state,
+        workspaces: state.workspaces.map((w) => (w.id === action.id ? { ...w, icon } : w)),
       };
     }
     case "workspace/switch":
@@ -285,6 +302,11 @@ export function reducer(state: AppState, action: Action): AppState {
       return updateActive(state, (w) => {
         const color = isColorId(action.color) ? action.color : undefined;
         return { ...w, tabs: w.tabs.map((t) => (t.id === action.id ? { ...t, color } : t)) };
+      });
+    case "tab/icon":
+      return updateActive(state, (w) => {
+        const icon = sanitizeIcon(action.icon);
+        return { ...w, tabs: w.tabs.map((t) => (t.id === action.id ? { ...t, icon } : t)) };
       });
     case "tab/reorder":
       return updateActive(state, (w) => ({ ...w, tabs: move(w.tabs, action.from, action.to) }));

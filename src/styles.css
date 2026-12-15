@@ -128,3 +128,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .shell-exited { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 10px; }
 .shell-exited-btn { background: var(--accent, #e8743b); color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; }
 .shell-exited-hint { font-size: 12px; opacity: 0.8; background: rgba(0,0,0,0.5); padding: 4px 8px; border-radius: 4px; }
+
+/* icons: built-in ones follow the text colour; with an accent colour they take it */
+.kicon { flex: none; display: inline-block; text-align: center; }
+.kicon-emoji { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.item-icon { color: var(--fg); }
+.workspace-item[data-color] .item-icon { color: var(--ws-color); }
+.tab[data-color] .item-icon { color: var(--tab-color); }
+.icon-picker { width: min(460px, 92vw); }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; margin-top: 6px; }
+.icon-cell { height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid transparent; color: var(--fg); }
+.icon-cell:hover { background: var(--bg-3); }
+.icon-cell.on { border-color: var(--accent); background: var(--bg-3); }
+.icon-custom { display: flex; gap: 8px; margin-top: 14px; }
+.icon-custom input { flex: 1; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; font: inherit; user-select: text; }
+.icon-custom button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 4px; }
+.icon-custom button:enabled:hover { border-color: var(--accent); color: var(--accent); }
+.icon-custom button:disabled, .icon-actions .link:disabled { opacity: .5; cursor: default; }
+.icon-actions { margin-top: 10px; }
