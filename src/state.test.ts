@@ -71,3 +71,58 @@ describe("sanitize", () => {
     expect(fixed.workspaces[0].tabs).toHaveLength(1);
   });
 });
+
+describe("tab menu actions and colours", () => {
+  it("duplicates a tab next to the original with the same cwd and colour", () => {
+    let s = initialState();
+    const id = s.workspaces[0].tabs[0].id;
+    s = reducer(s, { type: "tab/cwd", id, cwd: "/srv" });
+    s = reducer(s, { type: "tab/color", id, color: "blue" });
+    s = reducer(s, { type: "tab/duplicate", id });
+    const tabs = s.workspaces[0].tabs;
+    expect(tabs).toHaveLength(2);
+    expect(tabs[1]).toMatchObject({ cwd: "/srv", color: "blue", title: tabs[0].title });
+    expect(tabs[1].id).not.toBe(id);
+    expect(s.workspaces[0].activeTabId).toBe(tabs[1].id);
+  });
+
+  it("closes other tabs", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add" });
+    s = reducer(s, { type: "tab/add" });
+    const keep = s.workspaces[0].tabs[1].id;
+    s = reducer(s, { type: "tab/closeOthers", id: keep });
+    expect(s.workspaces[0].tabs.map((t) => t.id)).toEqual([keep]);
+    expect(s.workspaces[0].activeTabId).toBe(keep);
+  });
+
+  it("sets, clears and rejects colours", () => {
+    let s = initialState();
+    const tab = s.workspaces[0].tabs[0].id;
+    const ws = s.workspaces[0].id;
+    s = reducer(s, { type: "tab/color", id: tab, color: "red" });
+    s = reducer(s, { type: "workspace/color", id: ws, color: "teal" });
+    expect(s.workspaces[0].tabs[0].color).toBe("red");
+    expect(s.workspaces[0].color).toBe("teal");
+    s = reducer(s, { type: "tab/color", id: tab, color: "mauve" });
+    expect(s.workspaces[0].tabs[0].color).toBeUndefined();
+    s = reducer(s, { type: "workspace/color", id: ws });
+    expect(s.workspaces[0].color).toBeUndefined();
+  });
+
+  it("persists titles and colours through sanitize, dropping unknown colours", () => {
+    const fixed = sanitize({
+      workspaces: [{ id: "w", name: "A", color: "pink", activeTabId: "t", tabs: [{ id: "t", title: "API", color: "nope" }, { id: "u", title: "DB", color: "green" }] }],
+      activeWorkspaceId: "w",
+    })!;
+    expect(fixed.workspaces[0].color).toBe("pink");
+    expect(fixed.workspaces[0].tabs.map((t) => [t.title, t.color])).toEqual([["API", undefined], ["DB", "green"]]);
+  });
+
+  it("duplicating a workspace keeps tab colours", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/color", id: s.workspaces[0].tabs[0].id, color: "purple" });
+    s = reducer(s, { type: "workspace/duplicate", id: s.workspaces[0].id });
+    expect(s.workspaces[1].tabs[0].color).toBe("purple");
+  });
+});

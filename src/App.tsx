@@ -5,12 +5,14 @@ import { Sidebar } from "./Sidebar";
 import { TabBar } from "./TabBar";
 import { CommandPalette, type PaletteItem } from "./CommandPalette";
 import { FindBar } from "./FindBar";
+import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
 import { SettingsModal } from "./SettingsModal";
 import { reducer, type AppState } from "./state";
 import { loadState, saveState } from "./storage";
 import { ACTIONS, actionForEvent, bindingFor, displayCombo } from "./settings";
 import { applyUiTheme, getTheme, themes } from "./themes";
 import { getTerminal } from "./registry";
+import { COLORS } from "./colors";
 
 type Overlay = "palette" | "history" | "settings" | null;
 
@@ -30,6 +32,15 @@ function Main({ initial }: { initial: AppState }) {
   const [launched, setLaunched] = useState<Set<string>>(() => new Set([initial.activeWorkspaceId]));
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [findOpen, setFindOpen] = useState(false);
+  const [renamingTab, setRenamingTab] = useState<string | null>(null);
+  const [renamingWs, setRenamingWs] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const openMenu = useCallback((e: React.MouseEvent, items: MenuItem[]) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  }, []);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const [history, setHistory] = useState<string[]>([]);
   const latest = useRef(state);
   latest.current = state;
@@ -41,6 +52,15 @@ function Main({ initial }: { initial: AppState }) {
   useEffect(() => {
     setLaunched((s) => (s.has(state.activeWorkspaceId) ? s : new Set(s).add(state.activeWorkspaceId)));
   }, [state.activeWorkspaceId]);
+
+  // Release builds get no browser menu (Reload, Inspect...). Dev builds keep it
+  // on non-interactive areas so devtools stay reachable while developing.
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    const block = (e: MouseEvent) => e.preventDefault();
+    window.addEventListener("contextmenu", block);
+    return () => window.removeEventListener("contextmenu", block);
+  }, []);
 
   useEffect(() => applyUiTheme(getTheme(settings.themeId)), [settings.themeId]);
 
@@ -56,7 +76,10 @@ function Main({ initial }: { initial: AppState }) {
   }, []);
 
   const focusTerminal = useCallback(() => {
-    requestAnimationFrame(() => getTerminal(latest.current.workspaces.find((w) => w.id === latest.current.activeWorkspaceId)!.activeTabId)?.term.focus());
+    requestAnimationFrame(() => {
+      if (document.querySelector(".rename-input")) return; // don't steal focus from an inline rename
+      getTerminal(latest.current.workspaces.find((w) => w.id === latest.current.activeWorkspaceId)!.activeTabId)?.term.focus();
+    });
   }, []);
 
   const closeOverlay = useCallback(() => {
@@ -73,6 +96,7 @@ function Main({ initial }: { initial: AppState }) {
       switch (id) {
         case "palette.open": setOverlay("palette"); break;
         case "tab.new": dispatch({ type: "tab/add" }); break;
+        case "tab.rename": setRenamingTab(ws.activeTabId); break;
         case "tab.close": dispatch({ type: "tab/close", id: ws.activeTabId }); break;
         case "tab.next": dispatch({ type: "tab/select", id: cycle(ws.tabs, ws.activeTabId, 1).id }); break;
         case "tab.prev": dispatch({ type: "tab/select", id: cycle(ws.tabs, ws.activeTabId, -1).id }); break;
@@ -113,6 +137,14 @@ function Main({ initial }: { initial: AppState }) {
       hint: displayCombo(bindingFor(settings, a.id)),
       run: () => runAction(a.id),
     }));
+    items.push({ id: "ws.rename", title: "Rename current workspace", run: () => setRenamingWs(active.id) });
+    items.push({ id: "tab.duplicate", title: "Duplicate current tab", run: () => dispatch({ type: "tab/duplicate", id: active.activeTabId }) });
+    items.push({ id: "tab.closeOthers", title: "Close other tabs", run: () => dispatch({ type: "tab/closeOthers", id: active.activeTabId }) });
+    for (const c of COLORS) {
+      items.push({ id: `tabcolor:${c.id}`, title: `Color current tab: ${c.name}`, run: () => dispatch({ type: "tab/color", id: active.activeTabId, color: c.id }) });
+      items.push({ id: `wscolor:${c.id}`, title: `Color current workspace: ${c.name}`, run: () => dispatch({ type: "workspace/color", id: active.id, color: c.id }) });
+    }
+    items.push({ id: "color.clear", title: "Clear colors of current tab and workspace", run: () => { dispatch({ type: "tab/color", id: active.activeTabId }); dispatch({ type: "workspace/color", id: active.id }); } });
     items.push({ id: "ws.duplicate", title: "Duplicate current workspace", run: () => dispatch({ type: "workspace/duplicate", id: active.id }) });
     for (const w of state.workspaces) {
       if (w.id !== active.id)
@@ -142,9 +174,9 @@ function Main({ initial }: { initial: AppState }) {
 
   return (
     <div className="app">
-      {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} />}
+      {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} />
         <div className="terminals">
           {findOpen && (
             <FindBar
@@ -167,7 +199,7 @@ function Main({ initial }: { initial: AppState }) {
                       fontSize={settings.fontSize}
                       isAppShortcut={isAppShortcut}
                       cwd={t.cwd}
-                      active={w.id === active.id && t.id === w.activeTabId && overlay === null}
+                      active={w.id === active.id && t.id === w.activeTabId && overlay === null && renamingTab === null && renamingWs === null}
                       onCwd={(cwd) => dispatch({ type: "tab/cwd", id: t.id, cwd })}
                     />
                   </div>
@@ -176,6 +208,7 @@ function Main({ initial }: { initial: AppState }) {
             ))}
         </div>
       </main>
+      {menu && <ContextMenu {...menu} onClose={closeMenu} />}
       {overlay === "palette" && <CommandPalette items={paletteItems} placeholder="Type a command…" onClose={closeOverlay} />}
       {overlay === "history" && (
         <CommandPalette

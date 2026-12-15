@@ -1,15 +1,19 @@
 import { useState } from "react";
 import type { Action, Workspace } from "./state";
 import { EditableText } from "./EditableText";
+import { colorHex } from "./colors";
+import type { MenuItem } from "./ContextMenu";
 
 interface Props {
   workspaces: Workspace[];
   activeId: string;
   dispatch: (a: Action) => void;
+  renaming: string | null;
+  setRenaming: (id: string | null) => void;
+  openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
 }
 
-export function Sidebar({ workspaces, activeId, dispatch }: Props) {
-  const [renaming, setRenaming] = useState<string | null>(null);
+export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu }: Props) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
@@ -31,7 +35,20 @@ export function Sidebar({ workspaces, activeId, dispatch }: Props) {
             onClick={() => dispatch({ type: "workspace/switch", id: w.id })}
             onDoubleClick={() => setRenaming(w.id)}
             onMouseLeave={() => confirmDelete === w.id && setConfirmDelete(null)}
+            style={w.color ? ({ "--ws-color": colorHex(w.color) } as React.CSSProperties) : undefined}
+            data-color={w.color}
+            onContextMenu={(e) =>
+              openMenu(e, [
+                { kind: "item", label: "Rename", run: () => setRenaming(w.id) },
+                { kind: "item", label: "Duplicate", run: () => dispatch({ type: "workspace/duplicate", id: w.id }) },
+                { kind: "separator" },
+                { kind: "colors", current: w.color, onPick: (color) => dispatch({ type: "workspace/color", id: w.id, color }) },
+                { kind: "separator" },
+                { kind: "item", label: "Delete", danger: true, run: () => dispatch({ type: "workspace/delete", id: w.id }) },
+              ])
+            }
           >
+            {w.color && <span className="color-dot" />}
             <EditableText
               value={w.name}
               editing={renaming === w.id}
