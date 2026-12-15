@@ -11,7 +11,8 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
-use tauri::{ipc::Channel, State};
+use crate::integration;
+use tauri::{ipc::Channel, AppHandle, Manager, State};
 
 pub struct PtySession {
     master: Mutex<Box<dyn MasterPty + Send>>,
@@ -65,6 +66,7 @@ fn home_dir() -> Option<String> {
 
 #[tauri::command]
 pub fn pty_spawn(
+    app: AppHandle,
     state: State<'_, PtyState>,
     cols: u16,
     rows: u16,
@@ -86,6 +88,13 @@ pub fn pty_spawn(
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("TERM_PROGRAM", "Kiln");
+    // Best effort: without integration the shell still works, we just can't
+    // track its directory.
+    if let Ok(dir) = app.path().app_config_dir().map(|d| d.join("shell-integration")) {
+        if integration::install_scripts(&dir).is_ok() {
+            integration::apply(integration::detect(&shell), &mut cmd, &dir);
+        }
+    }
     let start = cwd
         .filter(|d| Path::new(d).is_dir())
         .or_else(home_dir);

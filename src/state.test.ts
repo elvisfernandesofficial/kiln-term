@@ -48,6 +48,14 @@ describe("tabs", () => {
     const id = s.workspaces[0].tabs[0].id;
     s = reducer(s, { type: "tab/cwd", id, cwd: "/tmp" });
     expect(s.workspaces[0].tabs[0].cwd).toBe("/tmp");
+    expect(reducer(s, { type: "tab/cwd", id, cwd: "/tmp" })).toBe(s);
+  });
+
+  it("opens new tabs in the active tab's directory", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/cwd", id: s.workspaces[0].tabs[0].id, cwd: "/srv/app" });
+    s = reducer(s, { type: "tab/add" });
+    expect(s.workspaces[0].tabs[1].cwd).toBe("/srv/app");
   });
 });
 

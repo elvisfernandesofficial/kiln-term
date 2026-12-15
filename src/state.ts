@@ -161,7 +161,9 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, workspaces: move(state.workspaces, action.from, action.to) };
     case "tab/add":
       return updateActive(state, (w) => {
-        const tab = newTab(`Terminal ${w.tabs.length + 1}`, action.cwd);
+        // New tabs open where the current tab is, unless told otherwise.
+        const here = w.tabs.find((t) => t.id === w.activeTabId)?.cwd;
+        const tab = newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here);
         return { ...w, tabs: [...w.tabs, tab], activeTabId: tab.id };
       });
     case "tab/close":
@@ -186,7 +188,9 @@ export function reducer(state: AppState, action: Action): AppState {
       });
     case "tab/reorder":
       return updateActive(state, (w) => ({ ...w, tabs: move(w.tabs, action.from, action.to) }));
-    case "tab/cwd":
+    case "tab/cwd": {
+      const current = state.workspaces.flatMap((w) => w.tabs).find((t) => t.id === action.id);
+      if (!current || current.cwd === action.cwd) return state;
       return {
         ...state,
         workspaces: state.workspaces.map((w) =>
@@ -195,5 +199,6 @@ export function reducer(state: AppState, action: Action): AppState {
             : w,
         ),
       };
+    }
   }
 }
