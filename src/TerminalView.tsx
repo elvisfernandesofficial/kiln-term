@@ -4,10 +4,17 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import { spawnPty, type PtyHandle } from "./pty";
-import { kilnDark } from "./themes";
+import { SearchAddon } from "@xterm/addon-search";
+import { getTheme } from "./themes";
+import { registerTerminal, unregisterTerminal } from "./registry";
 import { parseOsc7 } from "./osc7";
 
 interface Props {
+  tabId: string;
+  themeId: string;
+  fontSize: number;
+  /** Return true if the key event is an app shortcut that must not reach the shell. */
+  isAppShortcut: (e: KeyboardEvent) => boolean;
   /** Directory to start in. Only read when the terminal first mounts. */
   cwd?: string;
   active: boolean;
@@ -15,10 +22,9 @@ interface Props {
   onCwd?: (cwd: string) => void;
 }
 
-// App-level shortcuts must reach the window handler instead of the shell.
-const APP_SHORTCUT = /^[twn]$/i;
-
-export function TerminalView({ cwd, active, onCwd }: Props) {
+export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, cwd, active, onCwd }: Props) {
+  const isShortcutRef = useRef(isAppShortcut);
+  isShortcutRef.current = isAppShortcut;
   const onCwdRef = useRef(onCwd);
   onCwdRef.current = onCwd;
   const host = useRef<HTMLDivElement>(null);
@@ -29,19 +35,19 @@ export function TerminalView({ cwd, active, onCwd }: Props) {
     const el = host.current!;
     const term = new Terminal({
       fontFamily: '"Cascadia Code", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
-      fontSize: 14,
+      fontSize,
       cursorBlink: true,
       scrollback: 10000,
       allowProposedApi: true,
-      theme: kilnDark,
+      theme: getTheme(themeId).terminal,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new WebLinksAddon());
-    term.attachCustomKeyEventHandler((e) => {
-      const mod = e.ctrlKey || e.metaKey;
-      return !(mod && e.shiftKey && APP_SHORTCUT.test(e.key));
-    });
+    const search = new SearchAddon();
+    term.loadAddon(search);
+    // App shortcuts bubble up to the window handler instead of going to the shell.
+    term.attachCustomKeyEventHandler((e) => !isShortcutRef.current(e));
     term.parser.registerOscHandler(7, (data) => {
       const dir = parseOsc7(data);
       if (dir) onCwdRef.current?.(dir);
@@ -69,6 +75,7 @@ export function TerminalView({ cwd, active, onCwd }: Props) {
           return;
         }
         pty = h;
+        registerTerminal(tabId, { term, search, write: (d) => void h.write(d) });
         void h.resize(term.cols, term.rows);
       })
       .catch((e) => term.write(`\x1b[31mFailed to start shell: ${String(e)}\x1b[0m\r\n`));
@@ -85,6 +92,7 @@ export function TerminalView({ cwd, active, onCwd }: Props) {
       observer.disconnect();
       input.dispose();
       resize.dispose();
+      unregisterTerminal(tabId);
       void pty?.kill();
       term.dispose();
       termRef.current = null;
@@ -92,6 +100,19 @@ export function TerminalView({ cwd, active, onCwd }: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    term.options.theme = getTheme(themeId).terminal;
+  }, [themeId]);
+
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term || term.options.fontSize === fontSize) return;
+    term.options.fontSize = fontSize;
+    fitRef.current?.fit();
+  }, [fontSize]);
 
   useEffect(() => {
     if (!active) return;

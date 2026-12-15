@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { ACTIONS, bindingFor, comboFromEvent, displayCombo, type Settings } from "./settings";
+import { themes } from "./themes";
+
+interface Props {
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => void;
+  onClose: () => void;
+}
+
+export function SettingsModal({ settings, onChange, onClose }: Props) {
+  const [recording, setRecording] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (recording) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Escape") return setRecording(null);
+        const combo = comboFromEvent(e);
+        if (!combo) return;
+        onChange({ keybindings: { ...settings.keybindings, [recording]: combo } });
+        setRecording(null);
+      } else if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [recording, settings.keybindings, onChange, onClose]);
+
+  const reset = (id: string) => {
+    const next = { ...settings.keybindings };
+    delete next[id];
+    onChange({ keybindings: next });
+  };
+
+  return (
+    <div className="overlay" onMouseDown={onClose}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>Settings</h2>
+          <button onClick={onClose}>×</button>
+        </div>
+        <div className="modal-body">
+          <label className="row">
+            <span>Theme</span>
+            <select value={settings.themeId} onChange={(e) => onChange({ themeId: e.target.value })}>
+              {themes.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="row">
+            <span>Font size</span>
+            <input
+              type="number"
+              min={8}
+              max={32}
+              value={settings.fontSize}
+              onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+            />
+          </label>
+          <h3>Keybindings</h3>
+          <p className="muted">Click a shortcut, then press the new keys. Esc cancels.</p>
+          {ACTIONS.map((a) => (
+            <div className="row" key={a.id}>
+              <span>{a.title}</span>
+              <span className="key-cell">
+                <button className={`key${recording === a.id ? " recording" : ""}`} onClick={() => setRecording(a.id)}>
+                  {recording === a.id ? "Press keys…" : displayCombo(bindingFor(settings, a.id))}
+                </button>
+                <button className="link" title="Reset to default" onClick={() => reset(a.id)}>reset</button>
+                <button className="link" title="Unbind" onClick={() => onChange({ keybindings: { ...settings.keybindings, [a.id]: "" } })}>
+                  clear
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
