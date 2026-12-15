@@ -5,6 +5,7 @@ import { colorHex } from "./colors";
 import type { MenuItem } from "./ContextMenu";
 import { shellName, type ShellInfo } from "./shells";
 import { findLeaf } from "./panes";
+import { Icon } from "./icons";
 
 interface Props {
   tabs: Tab[];
@@ -14,9 +15,10 @@ interface Props {
   setRenaming: (id: string | null) => void;
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
   shells: ShellInfo[];
+  pickIcon: (target: { kind: "tab"; id: string }) => void;
 }
 
-export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells }: Props) {
+export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, pickIcon }: Props) {
   const newWith = (cwd?: string): MenuItem[] =>
     shells.length < 2
       ? []
@@ -48,6 +50,7 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
           onContextMenu={(e) =>
             openMenu(e, [
               { kind: "item", label: "Rename", run: () => setRenaming(t.id) },
+              { kind: "item", label: "Icon…", run: () => pickIcon({ kind: "tab", id: t.id }) },
               { kind: "item", label: "Duplicate", run: () => dispatch({ type: "tab/duplicate", id: t.id }) },
               ...(shells.length > 1 ? [{ kind: "separator" } as MenuItem, ...newWith(t.cwd)] : []),
               { kind: "separator" },
@@ -58,6 +61,7 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
             ])
           }
         >
+          {t.icon && <Icon id={t.icon} size={14} className="item-icon" />}
           <EditableText
             value={t.title}
             editing={renaming === t.id}
