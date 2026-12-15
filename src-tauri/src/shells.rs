@@ -401,7 +401,6 @@ pub fn command_for(shell: &Shell, cwd: Option<&str>, home: Option<String>, integ
         Launch::GitBash => {
             cmd.env("KILN_LOGIN", "1");
             cmd.env("CHERE_INVOKING", "1");
-            cmd.arg("-i");
         }
         Launch::Native => {}
     }
@@ -413,6 +412,12 @@ pub fn command_for(shell: &Shell, cwd: Option<&str>, home: Option<String>, integ
             }
             kind => integration::apply(kind, &mut cmd, dir),
         }
+    }
+    if shell.launch == Launch::GitBash {
+        // Force interactive mode. It must come AFTER `--rcfile`: bash only
+        // recognises long options before short ones, so `-i --rcfile x` fails
+        // with "bash: --: invalid option".
+        cmd.arg("-i");
     }
     if let Some(d) = start_dir(cwd, home) {
         cmd.cwd(d);
@@ -649,8 +654,82 @@ mod tests {
         let shell = Shell { id: "gitbash".into(), name: "Git Bash".into(), program: "bash.exe".into(), launch: Launch::GitBash };
         let cmd = command_for(&shell, None, None, Some(Path::new("/tmp/kiln-int")));
         let argv: Vec<String> = cmd.get_argv().iter().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(argv, vec!["bash.exe", "-i", "--rcfile", "/tmp/kiln-int/kiln.bash"]);
+        assert_eq!(argv, vec!["bash.exe", "--rcfile", "/tmp/kiln-int/kiln.bash", "-i"]);
         assert_eq!(cmd.get_env("KILN_LOGIN").map(|v| v.to_string_lossy().into_owned()).as_deref(), Some("1"));
+    }
+
+    fn argv_of(shell: &Shell, dir: Option<&Path>) -> Vec<String> {
+        command_for(shell, Some("/tmp"), Some("/tmp".into()), dir)
+            .get_argv()
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Regression: bash rejects `-i --rcfile x` ("--: invalid option"), so no
+    /// short option may come before a long one, for any shell on any OS.
+    #[test]
+    fn long_options_precede_short_options_for_every_shell() {
+        let dir = Path::new("/tmp/kiln-int");
+        let mk = |id: &str, prog: &str, launch: Launch| Shell { id: id.into(), name: id.into(), program: prog.into(), launch };
+        let shells = [
+            mk("/bin/bash", "/bin/bash", Launch::Native),
+            mk("gitbash", r"C:\Program Files\Git\bin\bash.exe", Launch::GitBash),
+            mk("/bin/zsh", "/bin/zsh", Launch::Native),
+            mk("/usr/bin/fish", "/usr/bin/fish", Launch::Native),
+            mk("pwsh", r"C:\Program Files\PowerShell\7\pwsh.exe", Launch::Native),
+            mk("powershell", "powershell.exe", Launch::Native),
+            mk("cmd", "cmd.exe", Launch::Native),
+            mk("wsl:Ubuntu", "wsl.exe", Launch::Wsl("Ubuntu".into())),
+        ];
+        for sh in &shells {
+            for integ in [Some(dir), None] {
+                let argv = argv_of(sh, integ);
+                let is_bash = integration::detect(&sh.program) == ShellKind::Bash;
+                if is_bash {
+                    let long = argv.iter().position(|a| a.starts_with("--"));
+                    let short = argv.iter().skip(1).position(|a| a.starts_with('-') && !a.starts_with("--"));
+                    if let (Some(l), Some(s)) = (long, short) {
+                        assert!(l < s + 1, "{}: short option before long option: {argv:?}", sh.id);
+                    }
+                    assert!(!argv.iter().any(|a| a == "--"), "{argv:?}");
+                }
+                // Never an empty program or empty arguments.
+                assert!(argv.iter().all(|a| !a.is_empty()), "{}: {argv:?}", sh.id);
+            }
+        }
+    }
+
+    #[test]
+    fn bash_args_per_shell() {
+        let dir = Some(Path::new("/tmp/kiln-int"));
+        let native = Shell { id: "/bin/bash".into(), name: "bash".into(), program: "/bin/bash".into(), launch: Launch::Native };
+        assert_eq!(argv_of(&native, dir), vec!["/bin/bash", "--rcfile", "/tmp/kiln-int/kiln.bash"]);
+        assert_eq!(argv_of(&native, None), vec!["/bin/bash"]);
+        let gb = Shell { id: "gitbash".into(), name: "Git Bash".into(), program: "bash.exe".into(), launch: Launch::GitBash };
+        assert_eq!(argv_of(&gb, None), vec!["bash.exe", "-i"]);
+        let ps = Shell { id: "pwsh".into(), name: "PowerShell".into(), program: "pwsh.exe".into(), launch: Launch::Native };
+        let a = argv_of(&ps, dir);
+        assert_eq!(&a[..4], ["pwsh.exe", "-NoLogo", "-NoExit", "-EncodedCommand"]);
+        let cmdsh = Shell { id: "cmd".into(), name: "cmd".into(), program: "cmd.exe".into(), launch: Launch::Native };
+        assert_eq!(argv_of(&cmdsh, dir), vec!["cmd.exe"]);
+    }
+
+    /// Run the exact args we build for bash under a real bash: it must accept them.
+    #[cfg(unix)]
+    #[test]
+    fn real_bash_accepts_gitbash_args() {
+        let Some(bash) = path_lookup("bash") else { return };
+        let sh = Shell { id: "gitbash".into(), name: "Git Bash".into(), program: bash, launch: Launch::GitBash };
+        let argv = argv_of(&sh, Some(Path::new("/tmp/kiln-int")));
+        let out = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .arg("-c")
+            .arg("true")
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!err.contains("invalid option"), "{argv:?}: {err}");
     }
 
     #[test]
