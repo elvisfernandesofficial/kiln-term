@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialState, reducer, sanitize } from "./state";
+import { leaves } from "./panes";
 
 describe("workspaces", () => {
   it("creates, renames, duplicates and deletes", () => {
@@ -45,15 +46,15 @@ describe("tabs", () => {
 
   it("records cwd on the right tab", () => {
     let s = initialState();
-    const id = s.workspaces[0].tabs[0].id;
-    s = reducer(s, { type: "tab/cwd", id, cwd: "/tmp" });
+    const id = s.workspaces[0].tabs[0].focusedPane;
+    s = reducer(s, { type: "pane/cwd", id, cwd: "/tmp" });
     expect(s.workspaces[0].tabs[0].cwd).toBe("/tmp");
-    expect(reducer(s, { type: "tab/cwd", id, cwd: "/tmp" })).toBe(s);
+    expect(reducer(s, { type: "pane/cwd", id, cwd: "/tmp" })).toBe(s);
   });
 
   it("opens new tabs in the active tab's directory", () => {
     let s = initialState();
-    s = reducer(s, { type: "tab/cwd", id: s.workspaces[0].tabs[0].id, cwd: "/srv/app" });
+    s = reducer(s, { type: "pane/cwd", id: s.workspaces[0].tabs[0].focusedPane, cwd: "/srv/app" });
     s = reducer(s, { type: "tab/add" });
     expect(s.workspaces[0].tabs[1].cwd).toBe("/srv/app");
   });
@@ -76,7 +77,7 @@ describe("tab menu actions and colours", () => {
   it("duplicates a tab next to the original with the same cwd and colour", () => {
     let s = initialState();
     const id = s.workspaces[0].tabs[0].id;
-    s = reducer(s, { type: "tab/cwd", id, cwd: "/srv" });
+    s = reducer(s, { type: "pane/cwd", id: s.workspaces[0].tabs[0].focusedPane, cwd: "/srv" });
     s = reducer(s, { type: "tab/color", id, color: "blue" });
     s = reducer(s, { type: "tab/duplicate", id });
     const tabs = s.workspaces[0].tabs;
@@ -127,43 +128,132 @@ describe("tab menu actions and colours", () => {
   });
 });
 
-describe("shell per tab", () => {
+describe("split panes", () => {
+  const tab = (s: ReturnType<typeof initialState>) => s.workspaces[0].tabs[0];
+
+  it("splits into the focused pane's directory and focuses the new pane", () => {
+    let s = initialState();
+    s = reducer(s, { type: "pane/cwd", id: tab(s).focusedPane, cwd: "/srv" });
+    const first = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    const t = tab(s);
+    expect(leaves(t.root)).toHaveLength(2);
+    expect(t.focusedPane).not.toBe(first);
+    expect(leaves(t.root)[1]).toMatchObject({ id: t.focusedPane, cwd: "/srv" });
+  });
+
+  it("tracks cwd per pane and mirrors the focused one on the tab", () => {
+    let s = initialState();
+    const a = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/split", dir: "column" });
+    const b = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/cwd", id: a, cwd: "/a" });
+    s = reducer(s, { type: "pane/cwd", id: b, cwd: "/b" });
+    expect(tab(s).cwd).toBe("/b");
+    s = reducer(s, { type: "pane/focus", id: a });
+    expect(tab(s).cwd).toBe("/a");
+    expect(leaves(tab(s).root).map((l) => l.cwd)).toEqual(["/a", "/b"]);
+  });
+
+  it("moves focus by direction and resizes", () => {
+    let s = initialState();
+    const a = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    s = reducer(s, { type: "pane/focusDir", dir: "left" });
+    expect(tab(s).focusedPane).toBe(a);
+    const root = tab(s).root;
+    if (root.kind !== "split") throw new Error("expected split");
+    s = reducer(s, { type: "pane/resize", splitId: root.id, ratio: 0.3 });
+    expect((tab(s).root as { ratio: number }).ratio).toBe(0.3);
+  });
+
+  it("closes a pane, refocusing a neighbour; closing the last pane closes the tab", () => {
+    let s = initialState();
+    const a = tab(s).focusedPane;
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    s = reducer(s, { type: "pane/close" });
+    expect(leaves(tab(s).root).map((l) => l.id)).toEqual([a]);
+    expect(tab(s).focusedPane).toBe(a);
+    s = reducer(s, { type: "tab/add" });
+    expect(s.workspaces[0].tabs).toHaveLength(2);
+    s = reducer(s, { type: "pane/close" });
+    expect(s.workspaces[0].tabs).toHaveLength(1);
+  });
+
+  it("restores old saves without a pane tree and keeps saved layouts", () => {
+    const old = { version: 1, workspaces: [{ id: "w", name: "W", activeTabId: "t", tabs: [{ id: "t", title: "T", cwd: "/old" }] }], activeWorkspaceId: "w" };
+    const s = sanitize(old)!;
+    expect(leaves(s.workspaces[0].tabs[0].root)).toMatchObject([{ cwd: "/old" }]);
+    let st = reducer(initialState(), { type: "pane/split", dir: "row" });
+    st = reducer(st, { type: "pane/cwd", id: tab(st).focusedPane, cwd: "/b" });
+    const back = sanitize(JSON.parse(JSON.stringify(st)))!;
+    expect(back.workspaces[0].tabs[0]).toEqual(tab(st));
+  });
+
+  it("duplicating a tab clones panes with new ids", () => {
+    let s = initialState();
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    const orig = tab(s);
+    s = reducer(s, { type: "tab/duplicate", id: orig.id });
+    const copy = s.workspaces[0].tabs[1];
+    const ids = new Set(leaves(orig.root).map((l) => l.id));
+    expect(leaves(copy.root)).toHaveLength(2);
+    expect(leaves(copy.root).every((l) => !ids.has(l.id))).toBe(true);
+    expect(leaves(copy.root).some((l) => l.id === copy.focusedPane)).toBe(true);
+  });
+});
+
+describe("shell per terminal", () => {
+  const shellOf = (t: { root: Parameters<typeof leaves>[0]; focusedPane: string }) =>
+    leaves(t.root).find((l) => l.id === t.focusedPane)?.shell;
+
   it("uses the requested shell, else the default shell setting", () => {
     let s = initialState();
+    const tabs = () => s.workspaces[0].tabs;
     s = reducer(s, { type: "tab/add", shell: "wsl:Ubuntu" });
-    const w = () => s.workspaces[0];
-    expect(w().tabs[1].shell).toBe("wsl:Ubuntu");
+    expect(shellOf(tabs()[1])).toBe("wsl:Ubuntu");
     s = reducer(s, { type: "tab/add" });
-    expect(w().tabs[2].shell).toBeUndefined();
+    expect(shellOf(tabs()[2])).toBeUndefined();
     s = reducer(s, { type: "settings/update", patch: { defaultShell: "pwsh" } });
     s = reducer(s, { type: "tab/add" });
-    expect(w().tabs[3].shell).toBe("pwsh");
+    expect(shellOf(tabs()[3])).toBe("pwsh");
     s = reducer(s, { type: "tab/add", shell: "cmd", cwd: "C:/work" });
-    expect(w().tabs[4]).toMatchObject({ shell: "cmd", cwd: "C:/work" });
+    expect(shellOf(tabs()[4])).toBe("cmd");
+    expect(tabs()[4].cwd).toBe("C:/work");
   });
 
-  it("keeps the shell when duplicating tabs and workspaces", () => {
+  it("splits into the same shell, or the one asked for", () => {
     let s = initialState();
     s = reducer(s, { type: "tab/add", shell: "gitbash" });
-    const id = s.workspaces[0].activeTabId;
-    s = reducer(s, { type: "tab/duplicate", id });
-    expect(s.workspaces[0].tabs.filter((t) => t.shell === "gitbash")).toHaveLength(2);
-    s = reducer(s, { type: "workspace/duplicate", id: s.workspaces[0].id });
-    expect(s.workspaces[1].tabs.filter((t) => t.shell === "gitbash")).toHaveLength(2);
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    s = reducer(s, { type: "pane/split", dir: "column", shell: "cmd" });
+    const t = s.workspaces[0].tabs[1];
+    expect(leaves(t.root).map((l) => l.shell)).toEqual(["gitbash", "gitbash", "cmd"]);
   });
 
-  it("persists the shell and repairs junk", () => {
+  it("keeps shells when duplicating tabs and workspaces", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", shell: "gitbash" });
+    s = reducer(s, { type: "tab/duplicate", id: s.workspaces[0].activeTabId });
+    const count = (w: (typeof s.workspaces)[number]) =>
+      w.tabs.flatMap((t) => leaves(t.root)).filter((l) => l.shell === "gitbash").length;
+    expect(count(s.workspaces[0])).toBe(2);
+    s = reducer(s, { type: "workspace/duplicate", id: s.workspaces[0].id });
+    expect(count(s.workspaces[1])).toBe(2);
+  });
+
+  it("persists shells and repairs junk", () => {
     let s = initialState();
     s = reducer(s, { type: "tab/add", shell: "wsl:Debian" });
     s = reducer(s, { type: "settings/update", patch: { defaultShell: "/bin/zsh" } });
     const back = sanitize(JSON.parse(JSON.stringify(s)))!;
-    expect(back.workspaces[0].tabs[1].shell).toBe("wsl:Debian");
+    expect(shellOf(back.workspaces[0].tabs[1])).toBe("wsl:Debian");
     expect(back.settings.defaultShell).toBe("/bin/zsh");
     const raw = JSON.parse(JSON.stringify(s));
-    raw.workspaces[0].tabs[1].shell = 42;
+    raw.workspaces[0].tabs[1].root.shell = 42;
     raw.settings.defaultShell = "";
     const fixed = sanitize(raw)!;
-    expect(fixed.workspaces[0].tabs[1].shell).toBeUndefined();
+    expect(shellOf(fixed.workspaces[0].tabs[1])).toBeUndefined();
     expect(fixed.settings.defaultShell).toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { TerminalView } from "./TerminalView";
+import { PaneArea } from "./PaneArea";
 import { Sidebar } from "./Sidebar";
 import { TabBar } from "./TabBar";
 import { CommandPalette, type PaletteItem } from "./CommandPalette";
@@ -53,6 +53,8 @@ function Main({ initial }: { initial: AppState }) {
   const { settings } = state;
   const active = state.workspaces.find((w) => w.id === state.activeWorkspaceId)!;
   const activeTabId = active.activeTabId;
+  const activeTab = active.tabs.find((t) => t.id === activeTabId)!;
+  const activePane = activeTab.focusedPane;
 
   useEffect(() => {
     setLaunched((s) => (s.has(state.activeWorkspaceId) ? s : new Set(s).add(state.activeWorkspaceId)));
@@ -83,7 +85,9 @@ function Main({ initial }: { initial: AppState }) {
   const focusTerminal = useCallback(() => {
     requestAnimationFrame(() => {
       if (document.querySelector(".rename-input")) return; // don't steal focus from an inline rename
-      getTerminal(latest.current.workspaces.find((w) => w.id === latest.current.activeWorkspaceId)!.activeTabId)?.term.focus();
+      const w = latest.current.workspaces.find((w) => w.id === latest.current.activeWorkspaceId)!;
+      const t = w.tabs.find((t) => t.id === w.activeTabId);
+      if (t) getTerminal(t.focusedPane)?.term.focus();
     });
   }, []);
 
@@ -105,6 +109,13 @@ function Main({ initial }: { initial: AppState }) {
         case "tab.close": dispatch({ type: "tab/close", id: ws.activeTabId }); break;
         case "tab.next": dispatch({ type: "tab/select", id: cycle(ws.tabs, ws.activeTabId, 1).id }); break;
         case "tab.prev": dispatch({ type: "tab/select", id: cycle(ws.tabs, ws.activeTabId, -1).id }); break;
+        case "pane.splitRight": dispatch({ type: "pane/split", dir: "row" }); break;
+        case "pane.splitDown": dispatch({ type: "pane/split", dir: "column" }); break;
+        case "pane.close": dispatch({ type: "pane/close" }); break;
+        case "pane.focusLeft": dispatch({ type: "pane/focusDir", dir: "left" }); break;
+        case "pane.focusRight": dispatch({ type: "pane/focusDir", dir: "right" }); break;
+        case "pane.focusUp": dispatch({ type: "pane/focusDir", dir: "up" }); break;
+        case "pane.focusDown": dispatch({ type: "pane/focusDir", dir: "down" }); break;
         case "workspace.new": dispatch({ type: "workspace/create" }); break;
         case "workspace.next": dispatch({ type: "workspace/switch", id: cycle(s.workspaces, ws.id, 1).id }); break;
         case "workspace.prev": dispatch({ type: "workspace/switch", id: cycle(s.workspaces, ws.id, -1).id }); break;
@@ -145,6 +156,7 @@ function Main({ initial }: { initial: AppState }) {
     items.push({ id: "ws.rename", title: "Rename current workspace", run: () => setRenamingWs(active.id) });
     for (const sh of shells) {
       items.push({ id: `newshell:${sh.id}`, title: `New terminal with: ${sh.name}`, run: () => dispatch({ type: "tab/add", shell: sh.id }) });
+      items.push({ id: `splitshell:${sh.id}`, title: `Split pane right with: ${sh.name}`, run: () => dispatch({ type: "pane/split", dir: "row", shell: sh.id }) });
     }
     items.push({ id: "tab.duplicate", title: "Duplicate current tab", run: () => dispatch({ type: "tab/duplicate", id: active.activeTabId }) });
     items.push({ id: "tab.closeOthers", title: "Close other tabs", run: () => dispatch({ type: "tab/closeOthers", id: active.activeTabId }) });
@@ -175,9 +187,9 @@ function Main({ initial }: { initial: AppState }) {
         title: cmd.split("\n")[0],
         hint: cmd.includes("\n") ? "multi-line" : undefined,
         // Enter pastes the command at the prompt for editing; Ctrl/Cmd+Enter runs it.
-        run: (runNow) => getTerminal(activeTabId)?.write(runNow ? `${cmd}\r` : cmd),
+        run: (runNow) => getTerminal(activePane)?.write(runNow ? `${cmd}\r` : cmd),
       })),
-    [history, activeTabId],
+    [history, activePane],
   );
 
   return (
@@ -188,7 +200,7 @@ function Main({ initial }: { initial: AppState }) {
         <div className="terminals">
           {findOpen && (
             <FindBar
-              tabId={activeTabId}
+              paneId={activePane}
               onClose={() => {
                 setFindOpen(false);
                 focusTerminal();
@@ -201,15 +213,17 @@ function Main({ initial }: { initial: AppState }) {
               <div key={w.id} className="workspace-pane" hidden={w.id !== active.id}>
                 {w.tabs.map((t) => (
                   <div key={t.id} className="tab-pane" hidden={t.id !== w.activeTabId}>
-                    <TerminalView
-                      tabId={t.id}
+                    <PaneArea
+                      root={t.root}
+                      focusedPane={t.focusedPane}
                       themeId={settings.themeId}
                       fontSize={settings.fontSize}
+                      defaultShell={settings.defaultShell}
                       isAppShortcut={isAppShortcut}
-                      shell={t.shell ?? settings.defaultShell}
-                      cwd={t.cwd}
                       active={w.id === active.id && t.id === w.activeTabId && overlay === null && renamingTab === null && renamingWs === null}
-                      onCwd={(cwd) => dispatch({ type: "tab/cwd", id: t.id, cwd })}
+                      onFocusPane={(id) => dispatch({ type: "pane/focus", id })}
+                      onCwd={(id, cwd) => dispatch({ type: "pane/cwd", id, cwd })}
+                      onResize={(splitId, ratio) => dispatch({ type: "pane/resize", splitId, ratio })}
                     />
                   </div>
                 ))}

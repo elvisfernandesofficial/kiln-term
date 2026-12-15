@@ -10,7 +10,8 @@ import { registerTerminal, unregisterTerminal } from "./registry";
 import { parseOsc7, parseOsc9 } from "./osc7";
 
 interface Props {
-  tabId: string;
+  /** Id of the pane this terminal belongs to. */
+  paneId: string;
   themeId: string;
   fontSize: number;
   /** Return true if the key event is an app shortcut that must not reach the shell. */
@@ -19,14 +20,21 @@ interface Props {
   shell?: string;
   /** Directory to start in. Only read when the terminal first mounts. */
   cwd?: string;
+  /** True when the pane is on screen (its tab and workspace are selected, no overlay). */
   active: boolean;
+  /** True for the pane that receives keyboard input. */
+  focused: boolean;
+  /** Called when the user clicks into or tabs into this terminal. */
+  onFocusPane?: () => void;
   /** Called whenever the shell reports a new working directory. */
   onCwd?: (cwd: string) => void;
 }
 
-export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, shell, cwd, active, onCwd }: Props) {
+export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, cwd, active, focused, onFocusPane, onCwd }: Props) {
   const isShortcutRef = useRef(isAppShortcut);
   isShortcutRef.current = isAppShortcut;
+  const onFocusRef = useRef(onFocusPane);
+  onFocusRef.current = onFocusPane;
   const onCwdRef = useRef(onCwd);
   onCwdRef.current = onCwd;
   const host = useRef<HTMLDivElement>(null);
@@ -85,13 +93,15 @@ export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, shell, c
           return;
         }
         pty = h;
-        registerTerminal(tabId, { term, search, write: (d) => void h.write(d) });
+        registerTerminal(paneId, { term, search, write: (d) => void h.write(d) });
         void h.resize(term.cols, term.rows);
       })
       .catch((e) => term.write(`\x1b[31mFailed to start shell: ${String(e)}\x1b[0m\r\n`));
 
     const input = term.onData((d) => void pty?.write(d));
     const resize = term.onResize(({ cols, rows }) => void pty?.resize(cols, rows));
+    const onFocusIn = () => onFocusRef.current?.();
+    el.addEventListener("focusin", onFocusIn);
     const observer = new ResizeObserver(() => {
       if (el.offsetParent !== null) fit.fit();
     });
@@ -100,9 +110,10 @@ export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, shell, c
     return () => {
       disposed = true;
       observer.disconnect();
+      el.removeEventListener("focusin", onFocusIn);
       input.dispose();
       resize.dispose();
-      unregisterTerminal(tabId);
+      unregisterTerminal(paneId);
       void pty?.kill();
       term.dispose();
       termRef.current = null;
@@ -128,10 +139,10 @@ export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, shell, c
     if (!active) return;
     const id = requestAnimationFrame(() => {
       fitRef.current?.fit();
-      termRef.current?.focus();
+      if (focused) termRef.current?.focus();
     });
     return () => cancelAnimationFrame(id);
-  }, [active]);
+  }, [active, focused]);
 
-  return <div className="terminal-host" ref={host} />;
+  return <div className="terminal-host" ref={host} data-pane-id={paneId} />;
 }

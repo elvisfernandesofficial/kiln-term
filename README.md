@@ -1,5 +1,7 @@
 # Kiln
 
+> Installed as **Kiln Terminal**, so searching "terminal" finds it.
+
 A workspace-first desktop terminal built with Tauri, xterm.js and a Rust pty backend.
 
 Status: early development (pre-beta). Roadmap and task board: see the [open issues](https://github.com/elvisfernandesofficial/kiln-term/issues) and [milestones](https://github.com/elvisfernandesofficial/kiln-term/milestones).
@@ -16,26 +18,27 @@ Download the installer for your system from the [Releases page](https://github.c
 > - SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
 >
 > **macOS**
-> - If it says Kiln "cannot be opened because the developer cannot be verified": right-click the app, choose **Open**, then **Open** again. Or go to System Settings, Privacy & Security, and click **Open Anyway**.
-> - Fallback in Terminal: `xattr -dr com.apple.quarantine /Applications/Kiln.app`
+> - If it says Kiln Terminal "cannot be opened because the developer cannot be verified": right-click the app, choose **Open**, then **Open** again. Or go to System Settings, Privacy & Security, and click **Open Anyway**.
+> - Fallback in Terminal: `xattr -dr com.apple.quarantine "/Applications/Kiln Terminal.app"`
 >
 > **Linux**
-> - AppImage: `chmod +x Kiln_*.AppImage`, then run it.
-> - .deb: `sudo apt install ./Kiln_*.deb` (or `sudo dpkg -i`).
+> - AppImage: `chmod +x Kiln*Terminal*.AppImage`, then run it.
+> - .deb: `sudo apt install ./Kiln*Terminal*.deb` (or `sudo dpkg -i`).
 > - There is normally no signature warning on Linux.
 
 ## Using Kiln
 
 - **Workspaces** group related terminals. Create one with `Mod+Shift+N`, switch with `Mod+Shift+]` / `Mod+Shift+[`. They are saved automatically.
 - **Tabs** live inside a workspace. New tab `Mod+Shift+T`, close `Mod+Shift+W`, next/previous `Ctrl+Tab` / `Ctrl+Shift+Tab`. Each new tab opens in the directory you last visited, and tabs reopen there after a restart.
-- **Shells**: each terminal remembers its own shell. Use the **▾** next to **+**, right-click a tab or **+**, or the command palette ("New terminal with: …") to pick one; pick the default for plain new tabs in Settings. Kiln finds PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL distros on Windows, and bash/zsh/fish/pwsh (from `$SHELL`, `/etc/shells` and `PATH`) elsewhere. If a saved shell is gone, the tab starts the default shell and says so.
+- **Split panes** inside a tab: split right `Mod+Shift+D`, split down `Mod+Shift+E`, close pane `Mod+Shift+X`, move focus with `Mod+Alt+Arrow`. Drag the dividers to resize. Each pane has its own shell and remembers its own directory; new panes open in the focused pane's directory.
+- **Shells**: each terminal (every pane too) remembers its own shell. Use the **▾** next to **+**, right-click a tab or **+**, or the command palette ("New terminal with: …") to pick one; pick the default for plain new tabs in Settings. A split pane starts the same shell as the pane it splits. Kiln finds PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL distros on Windows, and bash/zsh/fish/pwsh (from `$SHELL`, `/etc/shells` and `PATH`) elsewhere. If a saved shell is gone, the terminal starts the default shell and says so.
 - **Command palette** (`Mod+K`) finds any action, workspace or tab.
 - **Find in scrollback** `Mod+Shift+F`, **command history search** `Mod+Shift+H`.
 - **Settings** `Mod+,` for themes, font size and rebinding keys. Font size `Mod+=` / `Mod+-`, toggle sidebar `Mod+Shift+B`.
 
 `Mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
 
-Directory tracking uses a small hook per shell: bash, zsh, fish and PowerShell report the directory at every prompt, Git Bash and WSL (bash/zsh/fish inside the distro) do too, and Command Prompt reports it through its prompt string. A custom `PROMPT` in cmd is kept, but changing it inside the session (`prompt ...`) switches tracking off for that tab. Other shells (sh, dash, nushell…) work but reopen in the home directory. WSL tabs reopen at their Linux path; a Windows path (for example from a PowerShell tab) is translated to `/mnt/c/...`, and the other way round.
+Directory tracking uses a small hook per shell: bash, zsh, fish and PowerShell report the directory at every prompt, Git Bash and WSL (bash/zsh/fish inside the distro) do too, and Command Prompt reports it through its prompt string. A custom `PROMPT` in cmd is kept, but changing it inside the session (`prompt ...`) switches tracking off for that terminal. Other shells (sh, dash, nushell…) work but reopen in the home directory. WSL terminals reopen at their Linux path; a Windows path (for example from a PowerShell tab) is translated to `/mnt/c/...`, and the other way round.
 
 If you installed Kiln from a released installer you don't need anything in the next section.
 

@@ -4,6 +4,7 @@ import { EditableText } from "./EditableText";
 import { colorHex } from "./colors";
 import type { MenuItem } from "./ContextMenu";
 import { shellName, type ShellInfo } from "./shells";
+import { findLeaf } from "./panes";
 
 interface Props {
   tabs: Tab[];
@@ -43,7 +44,7 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
           onAuxClick={(e) => e.button === 1 && dispatch({ type: "tab/close", id: t.id })}
           style={t.color ? ({ "--tab-color": colorHex(t.color) } as React.CSSProperties) : undefined}
           data-color={t.color}
-          title={[shellName(shells, t.shell), t.cwd].filter(Boolean).join(" · ") || undefined}
+          title={[shellName(shells, findLeaf(t.root, t.focusedPane)?.shell), t.cwd].filter(Boolean).join(" · ") || undefined}
           onContextMenu={(e) =>
             openMenu(e, [
               { kind: "item", label: "Rename", run: () => setRenaming(t.id) },
