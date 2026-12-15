@@ -1,3 +1,5 @@
+import { defaultSettings, sanitizeSettings, type Settings } from "./settings";
+
 export interface Tab {
   id: string;
   title: string;
@@ -17,6 +19,7 @@ export interface AppState {
   version: 1;
   workspaces: Workspace[];
   activeWorkspaceId: string;
+  settings: Settings;
 }
 
 export type Action =
@@ -31,7 +34,8 @@ export type Action =
   | { type: "tab/select"; id: string }
   | { type: "tab/rename"; id: string; title: string }
   | { type: "tab/reorder"; from: number; to: number }
-  | { type: "tab/cwd"; id: string; cwd: string };
+  | { type: "tab/cwd"; id: string; cwd: string }
+  | { type: "settings/update"; patch: Partial<Settings> };
 
 export const uid = (): string =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
@@ -47,7 +51,7 @@ export function newWorkspace(name: string): Workspace {
 
 export function initialState(): AppState {
   const ws = newWorkspace("Default");
-  return { version: 1, workspaces: [ws], activeWorkspaceId: ws.id };
+  return { version: 1, workspaces: [ws], activeWorkspaceId: ws.id, settings: defaultSettings() };
 }
 
 /** Validate and repair state read from disk; returns null if unusable. */
@@ -79,7 +83,7 @@ export function sanitize(raw: unknown): AppState | null {
   const activeWorkspaceId = workspaces.some((w) => w.id === r.activeWorkspaceId)
     ? (r.activeWorkspaceId as string)
     : workspaces[0].id;
-  return { version: 1, workspaces, activeWorkspaceId };
+  return { version: 1, workspaces, activeWorkspaceId, settings: sanitizeSettings(r.settings) };
 }
 
 function move<T>(list: T[], from: number, to: number): T[] {
@@ -188,6 +192,8 @@ export function reducer(state: AppState, action: Action): AppState {
       });
     case "tab/reorder":
       return updateActive(state, (w) => ({ ...w, tabs: move(w.tabs, action.from, action.to) }));
+    case "settings/update":
+      return { ...state, settings: sanitizeSettings({ ...state.settings, ...action.patch }) };
     case "tab/cwd": {
       const current = state.workspaces.flatMap((w) => w.tabs).find((t) => t.id === action.id);
       if (!current || current.cwd === action.cwd) return state;

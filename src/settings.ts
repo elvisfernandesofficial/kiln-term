@@ -1,0 +1,115 @@
+import { defaultThemeId, themes } from "./themes";
+
+export interface ActionDef {
+  id: string;
+  title: string;
+  /** Default key combination; "Mod" is Cmd on macOS and Ctrl elsewhere. */
+  defaultKey?: string;
+}
+
+export const ACTIONS: ActionDef[] = [
+  { id: "palette.open", title: "Command palette", defaultKey: "Mod+K" },
+  { id: "tab.new", title: "New tab", defaultKey: "Mod+Shift+T" },
+  { id: "tab.close", title: "Close tab", defaultKey: "Mod+Shift+W" },
+  { id: "tab.next", title: "Next tab", defaultKey: "Ctrl+Tab" },
+  { id: "tab.prev", title: "Previous tab", defaultKey: "Ctrl+Shift+Tab" },
+  { id: "workspace.new", title: "New workspace", defaultKey: "Mod+Shift+N" },
+  { id: "workspace.next", title: "Next workspace", defaultKey: "Mod+Shift+]" },
+  { id: "workspace.prev", title: "Previous workspace", defaultKey: "Mod+Shift+[" },
+  { id: "find.open", title: "Find in scrollback", defaultKey: "Mod+Shift+F" },
+  { id: "history.open", title: "Search command history", defaultKey: "Mod+Shift+H" },
+  { id: "font.increase", title: "Increase font size", defaultKey: "Mod+=" },
+  { id: "font.decrease", title: "Decrease font size", defaultKey: "Mod+-" },
+  { id: "settings.open", title: "Settings", defaultKey: "Mod+," },
+  { id: "sidebar.toggle", title: "Toggle sidebar", defaultKey: "Mod+Shift+B" },
+];
+
+export interface Settings {
+  themeId: string;
+  fontSize: number;
+  sidebarVisible: boolean;
+  /** Overrides by action id; an empty string means "unbound". */
+  keybindings: Record<string, string>;
+}
+
+export const defaultSettings = (): Settings => ({
+  themeId: defaultThemeId,
+  fontSize: 14,
+  sidebarVisible: true,
+  keybindings: {},
+});
+
+export function sanitizeSettings(raw: unknown): Settings {
+  const d = defaultSettings();
+  if (!raw || typeof raw !== "object") return d;
+  const r = raw as Partial<Settings>;
+  const keybindings: Record<string, string> = {};
+  if (r.keybindings && typeof r.keybindings === "object") {
+    for (const [k, v] of Object.entries(r.keybindings)) {
+      if (ACTIONS.some((a) => a.id === k) && typeof v === "string") keybindings[k] = v;
+    }
+  }
+  return {
+    themeId: themes.some((t) => t.id === r.themeId) ? (r.themeId as string) : d.themeId,
+    fontSize: typeof r.fontSize === "number" ? Math.min(32, Math.max(8, Math.round(r.fontSize))) : d.fontSize,
+    sidebarVisible: typeof r.sidebarVisible === "boolean" ? r.sidebarVisible : d.sidebarVisible,
+    keybindings,
+  };
+}
+
+export function bindingFor(settings: Settings, actionId: string): string {
+  if (actionId in settings.keybindings) return settings.keybindings[actionId];
+  return ACTIONS.find((a) => a.id === actionId)?.defaultKey ?? "";
+}
+
+export const isMac = (): boolean =>
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Turn a keyboard event into a canonical combo like "Mod+Shift+T"; null for bare modifiers. */
+export function comboFromEvent(e: KeyboardEvent, mac = isMac()): string | null {
+  if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return null;
+  const parts: string[] = [];
+  const mod = mac ? e.metaKey : e.ctrlKey;
+  if (mod) parts.push("Mod");
+  if (mac ? e.ctrlKey : e.metaKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  let key = e.key;
+  if (key === " ") key = "Space";
+  // With Shift held, symbol keys report the shifted glyph; normalise via the physical key.
+  if (e.shiftKey && /^(Key|Digit)/.test(e.code)) key = e.code.replace(/^(Key|Digit)/, "");
+  else if (e.shiftKey && e.code === "BracketLeft") key = "[";
+  else if (e.shiftKey && e.code === "BracketRight") key = "]";
+  else if (e.shiftKey && e.code === "Equal") key = "=";
+  else if (e.shiftKey && e.code === "Minus") key = "-";
+  else if (e.shiftKey && e.code === "Comma") key = ",";
+  if (key.length === 1) key = key.toUpperCase();
+  parts.push(key);
+  return parts.join("+");
+}
+
+/** Resolve the action bound to an event, or null. */
+export function actionForEvent(settings: Settings, e: KeyboardEvent, mac = isMac()): string | null {
+  const combo = comboFromEvent(e, mac);
+  if (!combo) return null;
+  for (const a of ACTIONS) {
+    const bound = bindingFor(settings, a.id);
+    if (bound && normalizeCombo(bound) === combo) return a.id;
+  }
+  return null;
+}
+
+export function normalizeCombo(combo: string): string {
+  const parts = combo.split("+");
+  const key = parts.pop() ?? "";
+  const mods = ["Mod", "Ctrl", "Alt", "Shift"].filter((m) => parts.includes(m));
+  return [...mods, key.length === 1 ? key.toUpperCase() : key].join("+");
+}
+
+export function displayCombo(combo: string, mac = isMac()): string {
+  if (!combo) return "unbound";
+  return combo
+    .split("+")
+    .map((p) => (p === "Mod" ? (mac ? "⌘" : "Ctrl") : p === "Alt" && mac ? "⌥" : p === "Shift" && mac ? "⇧" : p))
+    .join(mac ? "" : "+");
+}

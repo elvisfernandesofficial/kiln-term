@@ -1,3 +1,4 @@
+mod history;
 mod integration;
 mod pty;
 mod store;
@@ -10,6 +11,7 @@ pub fn run() {
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
+            history::history_load,
             store::state_load,
             store::state_save,
         ])
