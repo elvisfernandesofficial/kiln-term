@@ -4,6 +4,7 @@ import { COLORS } from "./colors";
 export type MenuItem =
   | { kind: "item"; label: string; danger?: boolean; disabled?: boolean; run: () => void }
   | { kind: "separator" }
+  | { kind: "label"; text: string }
   | { kind: "colors"; current?: string; onPick: (color?: string) => void };
 
 export interface MenuState {
@@ -63,6 +64,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
     >
       {items.map((it, i) => {
         if (it.kind === "separator") return <div key={i} className="menu-sep" />;
+        if (it.kind === "label") return <div key={i} className="menu-label">{it.text}</div>;
         if (it.kind === "colors")
           return (
             <div key={i} className="menu-colors" role="group" aria-label="Color">

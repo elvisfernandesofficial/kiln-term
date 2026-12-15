@@ -28,11 +28,14 @@ Download the installer for your system from the [Releases page](https://github.c
 
 - **Workspaces** group related terminals. Create one with `Mod+Shift+N`, switch with `Mod+Shift+]` / `Mod+Shift+[`. They are saved automatically.
 - **Tabs** live inside a workspace. New tab `Mod+Shift+T`, close `Mod+Shift+W`, next/previous `Ctrl+Tab` / `Ctrl+Shift+Tab`. Each new tab opens in the directory you last visited, and tabs reopen there after a restart.
+- **Shells**: each terminal remembers its own shell. Use the **▾** next to **+**, right-click a tab or **+**, or the command palette ("New terminal with: …") to pick one; pick the default for plain new tabs in Settings. Kiln finds PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL distros on Windows, and bash/zsh/fish/pwsh (from `$SHELL`, `/etc/shells` and `PATH`) elsewhere. If a saved shell is gone, the tab starts the default shell and says so.
 - **Command palette** (`Mod+K`) finds any action, workspace or tab.
 - **Find in scrollback** `Mod+Shift+F`, **command history search** `Mod+Shift+H`.
 - **Settings** `Mod+,` for themes, font size and rebinding keys. Font size `Mod+=` / `Mod+-`, toggle sidebar `Mod+Shift+B`.
 
 `Mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
+
+Directory tracking uses a small hook per shell: bash, zsh, fish and PowerShell report the directory at every prompt, Git Bash and WSL (bash/zsh/fish inside the distro) do too, and Command Prompt reports it through its prompt string. A custom `PROMPT` in cmd is kept, but changing it inside the session (`prompt ...`) switches tracking off for that tab. Other shells (sh, dash, nushell…) work but reopen in the home directory. WSL tabs reopen at their Linux path; a Windows path (for example from a PowerShell tab) is translated to `/mnt/c/...`, and the other way round.
 
 If you installed Kiln from a released installer you don't need anything in the next section.
 

@@ -3,15 +3,14 @@
 //! multi-byte UTF-8 sequences are never split by the transport.
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{native_pty_system, Child, MasterPty, PtySize};
 use serde::Serialize;
 use std::{
     collections::HashMap,
     io::{Read, Write},
-    path::Path,
     sync::{Arc, Mutex},
 };
-use crate::integration;
+use crate::shells::{self, ShellCache};
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 
 pub struct PtySession {
@@ -32,32 +31,6 @@ pub enum PtyEvent {
     Exit { code: Option<u32> },
 }
 
-fn default_shell() -> String {
-    #[cfg(windows)]
-    {
-        for candidate in ["pwsh.exe", "powershell.exe"] {
-            if which(candidate) {
-                return candidate.to_string();
-            }
-        }
-        std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".into())
-    }
-    #[cfg(not(windows))]
-    {
-        std::env::var("SHELL")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "/bin/bash".into())
-    }
-}
-
-#[cfg(windows)]
-fn which(exe: &str) -> bool {
-    std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()))
-        .unwrap_or(false)
-}
-
 fn home_dir() -> Option<String> {
     std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
@@ -68,6 +41,7 @@ fn home_dir() -> Option<String> {
 pub fn pty_spawn(
     app: AppHandle,
     state: State<'_, PtyState>,
+    shells: State<'_, ShellCache>,
     cols: u16,
     rows: u16,
     cwd: Option<String>,
@@ -83,30 +57,34 @@ pub fn pty_spawn(
         })
         .map_err(|e| e.to_string())?;
 
-    let shell = shell.filter(|s| !s.is_empty()).unwrap_or_else(default_shell);
-    let mut cmd = CommandBuilder::new(&shell);
-    cmd.env("TERM", "xterm-256color");
-    cmd.env("COLORTERM", "truecolor");
-    cmd.env("TERM_PROGRAM", "Kiln");
+    let list = shells.get();
+    let env_shell = std::env::var("SHELL").ok().filter(|_| !cfg!(windows));
+    let (shell, notice) = shells::resolve(&list, shell.as_deref(), env_shell.as_deref(), &shells::canonical)
+        .ok_or_else(|| "no shell found on this machine".to_string())?;
     // Best effort: without integration the shell still works, we just can't
     // track its directory.
-    if let Ok(dir) = app.path().app_config_dir().map(|d| d.join("shell-integration")) {
-        if integration::install_scripts(&dir).is_ok() {
-            integration::apply(integration::detect(&shell), &mut cmd, &dir);
-        }
-    }
-    let start = cwd
-        .filter(|d| Path::new(d).is_dir())
-        .or_else(home_dir);
-    if let Some(dir) = start {
-        cmd.cwd(dir);
-    }
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map(|d| d.join("shell-integration"))
+        .ok()
+        .filter(|d| crate::integration::install_scripts(d).is_ok());
+    let cmd = shells::command_for(shell, cwd.as_deref(), home_dir(), dir.as_deref());
 
-    let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("Could not start {}: {e}", shell.name))?;
     drop(pair.slave);
 
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+
+    // Tell the user (in the terminal itself) when a saved shell was replaced.
+    if let Some(n) = notice {
+        let msg = format!("\x1b[33m[Kiln] {n}\x1b[0m\r\n");
+        let _ = on_event.send(PtyEvent::Data { data: STANDARD.encode(msg) });
+    }
 
     let id = uuid::Uuid::new_v4().to_string();
     let session = Arc::new(PtySession {
@@ -189,14 +167,4 @@ pub fn pty_kill(state: State<'_, PtyState>, id: String) -> Result<(), String> {
         let _ = s.child.lock().unwrap().kill();
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_shell_is_not_empty() {
-        assert!(!default_shell().is_empty());
-    }
 }

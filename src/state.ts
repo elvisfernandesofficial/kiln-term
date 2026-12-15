@@ -8,6 +8,8 @@ export interface Tab {
   cwd?: string;
   /** Accent colour id from colors.ts. */
   color?: string;
+  /** Shell id (see shells.ts). Unset means the default shell. */
+  shell?: string;
 }
 
 export interface Workspace {
@@ -34,7 +36,7 @@ export type Action =
   | { type: "workspace/switch"; id: string }
   | { type: "workspace/color"; id: string; color?: string }
   | { type: "workspace/reorder"; from: number; to: number }
-  | { type: "tab/add"; cwd?: string }
+  | { type: "tab/add"; cwd?: string; shell?: string }
   | { type: "tab/close"; id: string }
   | { type: "tab/select"; id: string }
   | { type: "tab/rename"; id: string; title: string }
@@ -48,8 +50,8 @@ export type Action =
 export const uid = (): string =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
-export function newTab(title = "Terminal", cwd?: string): Tab {
-  return { id: uid(), title, cwd };
+export function newTab(title = "Terminal", cwd?: string, shell?: string): Tab {
+  return { id: uid(), title, cwd, shell };
 }
 
 export function newWorkspace(name: string): Workspace {
@@ -77,6 +79,7 @@ export function sanitize(raw: unknown): AppState | null {
         title: typeof t.title === "string" ? t.title : "Terminal",
         cwd: typeof t.cwd === "string" ? t.cwd : undefined,
         color: isColorId(t.color) ? t.color : undefined,
+        shell: typeof t.shell === "string" && t.shell && t.shell.length < 512 ? t.shell : undefined,
       }));
     if (tabs.length === 0) tabs.push(newTab());
     const activeTabId = tabs.some((t) => t.id === w.activeTabId) ? w.activeTabId : tabs[0].id;
@@ -184,7 +187,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return updateActive(state, (w) => {
         // New tabs open where the current tab is, unless told otherwise.
         const here = w.tabs.find((t) => t.id === w.activeTabId)?.cwd;
-        const tab = newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here);
+        // The shell is the one asked for, else the default shell from settings.
+        const tab = newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here, action.shell ?? state.settings.defaultShell);
         return { ...w, tabs: [...w.tabs, tab], activeTabId: tab.id };
       });
     case "tab/close":

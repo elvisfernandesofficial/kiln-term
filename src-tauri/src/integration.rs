@@ -11,6 +11,7 @@ const ZSHENV: &str = include_str!("../shell-integration/zsh/.zshenv");
 const ZSHRC: &str = include_str!("../shell-integration/zsh/.zshrc");
 const FISH: &str = include_str!("../shell-integration/kiln.fish");
 const PWSH: &str = include_str!("../shell-integration/kiln.ps1");
+const WSL: &str = include_str!("../shell-integration/kiln-wsl.sh");
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum ShellKind {
@@ -18,6 +19,8 @@ pub enum ShellKind {
     Zsh,
     Fish,
     PowerShell,
+    /// cmd.exe: no hook mechanism, so its prompt string reports the cwd (OSC 9;9).
+    Cmd,
     Other,
 }
 
@@ -33,6 +36,7 @@ pub fn detect(shell: &str) -> ShellKind {
         "zsh" => ShellKind::Zsh,
         "fish" => ShellKind::Fish,
         "pwsh" | "powershell" => ShellKind::PowerShell,
+        "cmd" => ShellKind::Cmd,
         _ => ShellKind::Other,
     }
 }
@@ -42,13 +46,17 @@ pub fn install_scripts(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir.join("zsh"))?;
     write_if_changed(&dir.join("kiln.bash"), BASH)?;
     write_if_changed(&dir.join("kiln.fish"), FISH)?;
+    write_if_changed(&dir.join("kiln-wsl.sh"), WSL)?;
     write_if_changed(&dir.join("zsh").join(".zshenv"), ZSHENV)?;
     write_if_changed(&dir.join("zsh").join(".zshrc"), ZSHRC)?;
     Ok(())
 }
 
 fn write_if_changed(path: &Path, content: &str) -> io::Result<()> {
-    if fs::read_to_string(path).ok().as_deref() != Some(content) {
+    // These run under bash/zsh/fish/sh, which choke on CRLF; a Windows checkout
+    // may have converted the line endings of the embedded copies.
+    let content = content.replace("\r\n", "\n");
+    if fs::read_to_string(path).ok().as_deref() != Some(content.as_str()) {
         fs::write(path, content)?;
     }
     Ok(())
@@ -86,6 +94,9 @@ pub fn apply(kind: ShellKind, cmd: &mut CommandBuilder, dir: &Path) {
             cmd.arg("-EncodedCommand");
             cmd.arg(pwsh_encoded());
         }
+        ShellKind::Cmd => {
+            cmd.env("PROMPT", crate::shells::cmd_prompt(std::env::var("PROMPT").ok().as_deref()));
+        }
         ShellKind::Other => {}
     }
 }
@@ -103,6 +114,7 @@ mod tests {
         assert_eq!(detect("/usr/bin/fish"), ShellKind::Fish);
         assert_eq!(detect(r"C:\Program Files\PowerShell\7\pwsh.exe"), ShellKind::PowerShell);
         assert_eq!(detect("powershell.exe"), ShellKind::PowerShell);
+        assert_eq!(detect(r"C:\Windows\System32\cmd.exe"), ShellKind::Cmd);
         assert_eq!(detect("/bin/dash"), ShellKind::Other);
     }
 

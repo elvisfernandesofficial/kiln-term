@@ -126,3 +126,44 @@ describe("tab menu actions and colours", () => {
     expect(s.workspaces[1].tabs[0].color).toBe("purple");
   });
 });
+
+describe("shell per tab", () => {
+  it("uses the requested shell, else the default shell setting", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", shell: "wsl:Ubuntu" });
+    const w = () => s.workspaces[0];
+    expect(w().tabs[1].shell).toBe("wsl:Ubuntu");
+    s = reducer(s, { type: "tab/add" });
+    expect(w().tabs[2].shell).toBeUndefined();
+    s = reducer(s, { type: "settings/update", patch: { defaultShell: "pwsh" } });
+    s = reducer(s, { type: "tab/add" });
+    expect(w().tabs[3].shell).toBe("pwsh");
+    s = reducer(s, { type: "tab/add", shell: "cmd", cwd: "C:/work" });
+    expect(w().tabs[4]).toMatchObject({ shell: "cmd", cwd: "C:/work" });
+  });
+
+  it("keeps the shell when duplicating tabs and workspaces", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", shell: "gitbash" });
+    const id = s.workspaces[0].activeTabId;
+    s = reducer(s, { type: "tab/duplicate", id });
+    expect(s.workspaces[0].tabs.filter((t) => t.shell === "gitbash")).toHaveLength(2);
+    s = reducer(s, { type: "workspace/duplicate", id: s.workspaces[0].id });
+    expect(s.workspaces[1].tabs.filter((t) => t.shell === "gitbash")).toHaveLength(2);
+  });
+
+  it("persists the shell and repairs junk", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", shell: "wsl:Debian" });
+    s = reducer(s, { type: "settings/update", patch: { defaultShell: "/bin/zsh" } });
+    const back = sanitize(JSON.parse(JSON.stringify(s)))!;
+    expect(back.workspaces[0].tabs[1].shell).toBe("wsl:Debian");
+    expect(back.settings.defaultShell).toBe("/bin/zsh");
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.workspaces[0].tabs[1].shell = 42;
+    raw.settings.defaultShell = "";
+    const fixed = sanitize(raw)!;
+    expect(fixed.workspaces[0].tabs[1].shell).toBeUndefined();
+    expect(fixed.settings.defaultShell).toBeUndefined();
+  });
+});

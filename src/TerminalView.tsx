@@ -7,7 +7,7 @@ import { spawnPty, type PtyHandle } from "./pty";
 import { SearchAddon } from "@xterm/addon-search";
 import { getTheme } from "./themes";
 import { registerTerminal, unregisterTerminal } from "./registry";
-import { parseOsc7 } from "./osc7";
+import { parseOsc7, parseOsc9 } from "./osc7";
 
 interface Props {
   tabId: string;
@@ -15,6 +15,8 @@ interface Props {
   fontSize: number;
   /** Return true if the key event is an app shortcut that must not reach the shell. */
   isAppShortcut: (e: KeyboardEvent) => boolean;
+  /** Shell id to start. Only read when the terminal first mounts. */
+  shell?: string;
   /** Directory to start in. Only read when the terminal first mounts. */
   cwd?: string;
   active: boolean;
@@ -22,7 +24,7 @@ interface Props {
   onCwd?: (cwd: string) => void;
 }
 
-export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, cwd, active, onCwd }: Props) {
+export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, shell, cwd, active, onCwd }: Props) {
   const isShortcutRef = useRef(isAppShortcut);
   isShortcutRef.current = isAppShortcut;
   const onCwdRef = useRef(onCwd);
@@ -53,6 +55,13 @@ export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, cwd, act
       if (dir) onCwdRef.current?.(dir);
       return true;
     });
+    // cmd.exe has no hooks, so its prompt reports the directory with OSC 9;9.
+    term.parser.registerOscHandler(9, (data) => {
+      const dir = parseOsc9(data);
+      if (!dir) return false;
+      onCwdRef.current?.(dir);
+      return true;
+    });
     term.open(el);
     if (el.offsetParent !== null) fit.fit();
     termRef.current = term;
@@ -65,6 +74,7 @@ export function TerminalView({ tabId, themeId, fontSize, isAppShortcut, cwd, act
       cols: term.cols,
       rows: term.rows,
       cwd,
+      shell,
       onData: (bytes) => term.write(bytes),
       onExit: (code) =>
         term.write(`\r\n\x1b[2m[process exited${code != null ? ` with code ${code}` : ""}]\x1b[0m\r\n`),
