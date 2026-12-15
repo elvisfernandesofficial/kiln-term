@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiln Terminal: a terminal that remembers where you were</title>
+<meta name="description" content="Kiln Terminal is a free, open-source desktop terminal with saved workspaces, tabs and split panes that reopen in their last directory, per-terminal shells, startup commands and import/export. Windows, macOS and Linux.">
+<meta name="theme-color" content="#150e0b">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://elvisfernandesofficial.github.io/kiln-term/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kiln Terminal: a terminal that remembers where you were">
+<meta property="og:description" content="Workspaces, tabs and split panes that reopen in their last directory. Free and open source for Windows, macOS and Linux.">
+<meta property="og:url" content="https://elvisfernandesofficial.github.io/kiln-term/">
+<meta property="og:image" content="https://elvisfernandesofficial.github.io/kiln-term/img/main-window.png">
+<meta property="og:image:alt" content="Kiln Terminal main window with a workspace sidebar and tabs">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#top"><img src="icon.svg" alt="" width="32" height="32"><span>Kiln Terminal</span></a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#download">Download</a>
+    <a href="#shortcuts">Shortcuts</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/elvisfernandesofficial/kiln-term">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <img class="logo" src="icon.svg" alt="Kiln Terminal icon: a flame with a prompt chevron" width="144" height="144">
+  <h1>Kiln Terminal</h1>
+  <p class="pitch">A terminal that remembers where you were.</p>
+  <p class="sub">Save workspaces. Every tab and split pane reopens in its last directory, with its own shell and startup commands. Free, open source, no tracking.</p>
+  <div class="cta">
+    <a class="btn primary" id="hero-dl" href="https://github.com/elvisfernandesofficial/kiln-term/releases/latest">Download</a>
+    <a class="btn" href="#features">See features</a>
+  </div>
+  <p class="small" id="hero-note">Windows, macOS and Linux. Unsigned beta: <a href="#unsigned">read this first</a>.</p>
+  <img class="shot" src="img/main-window.png" alt="Kiln Terminal main window: workspace sidebar on the left, tabs on top, a terminal in the middle" width="1200" height="680" fetchpriority="high">
+</section>
+
+<section id="features">
+  <h2>What it does</h2>
+  <p class="lead">Built around the way you actually work: a few projects, each with a few terminals.</p>
+  <div class="grid">
+    <article>
+      <img src="img/main-window.png" alt="Workspace sidebar and tabs" width="1200" height="680" loading="lazy">
+      <h3>Workspaces that stick</h3>
+      <p>Group terminals by project. Switch in one key press. Everything is saved automatically, and tabs reopen in the folder you last used.</p>
+    </article>
+    <article>
+      <img src="img/split-panes.png" alt="A tab split into several panes" width="1200" height="680" loading="lazy">
+      <h3>Tabs and split panes</h3>
+      <p>Split right or down, drag the dividers. Each pane keeps its own directory and shell. Crash recovery brings your layout back.</p>
+    </article>
+    <article>
+      <img src="img/shell-menu.png" alt="Shell picker menu next to the new tab button" width="1200" height="680" loading="lazy">
+      <h3>Pick a shell per terminal</h3>
+      <p>PowerShell, Command Prompt, Git Bash, WSL, bash, zsh, fish. Mix them in one workspace.</p>
+    </article>
+    <article>
+      <img src="img/command-palette.png" alt="Command palette listing actions, workspaces and tabs" width="1200" height="680" loading="lazy">
+      <h3>Command palette</h3>
+      <p>Press <kbd>Mod</kbd>+<kbd>K</kbd> to find any action, workspace or tab. Rebind every shortcut.</p>
+    </article>
+    <article>
+      <img src="img/find.png" alt="Find in scrollback bar highlighting matches" width="1200" height="680" loading="lazy">
+      <h3>Find and history search</h3>
+      <p>Search scrollback, and search your command history without leaving the terminal.</p>
+    </article>
+    <article>
+      <img src="img/themes-settings.png" alt="Settings panel with theme choices" width="1200" height="680" loading="lazy">
+      <h3>Themes and colours</h3>
+      <p>Built-in themes, accent colours and icons for workspaces and tabs, so you spot the right one fast.</p>
+    </article>
+  </div>
+  <ul class="chips">
+    <li>Startup commands per pane</li>
+    <li>Import and export workspaces as JSON</li>
+    <li>Imported commands never auto-run</li>
+    <li>Open source (MIT)</li>
+    <li>No telemetry</li>
+  </ul>
+</section>
+
+<section id="download" class="dl">
+  <h2>Download</h2>
+  <p class="lead" id="dl-lead">Get the installer for your system.</p>
+  <div class="dl-main">
+    <a class="btn primary big" id="dl-main" href="https://github.com/elvisfernandesofficial/kiln-term/releases/latest">Download from GitHub Releases</a>
+    <p class="small" id="dl-meta"></p>
+  </div>
+  <table class="assets" id="dl-table" hidden>
+    <caption class="sr">All installers</caption>
+    <thead><tr><th scope="col">System</th><th scope="col">File</th><th scope="col">Size</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p class="small">Looking for another file or an older version? See all <a href="https://github.com/elvisfernandesofficial/kiln-term/releases">releases</a>.</p>
+
+  <div class="two">
+    <div class="card" id="verify">
+      <h3>Verify your download</h3>
+      <p>Each release includes a file called <code>SHA256SUMS</code> with the checksum of every installer. It proves your file is intact and is the one we built. Put it next to the installer, then run:</p>
+      <pre><code># Windows (PowerShell)
+Get-FileHash "Kiln.Terminal_0.1.2_x64_en-US.msi" -Algorithm SHA256
+# macOS
+shasum -a 256 -c SHA256SUMS --ignore-missing
+# Linux
+sha256sum -c SHA256SUMS --ignore-missing</code></pre>
+      <p class="small">On Windows, compare the printed hash with the matching line in <code>SHA256SUMS</code>. Use your own file name. Checksums do not remove the warnings below.</p>
+    </div>
+    <div class="card" id="unsigned">
+      <h3>Unsigned beta: warnings are normal</h3>
+      <p>The installers are not code-signed yet (signing is planned). Your system may warn you the first time. That is about missing reputation and signatures, not a scan of the app.</p>
+      <details open>
+        <summary>Windows</summary>
+        <p>Browser says "isn't commonly downloaded": choose <b>Keep</b>, then <b>Keep anyway</b>. SmartScreen says "Windows protected your PC": click <b>More info</b>, then <b>Run anyway</b>.</p>
+      </details>
+      <details>
+        <summary>macOS</summary>
+        <p>Right-click the app, choose <b>Open</b>, then <b>Open</b> again. Or System Settings, Privacy &amp; Security, <b>Open Anyway</b>. Fallback: <code>xattr -dr com.apple.quarantine "/Applications/Kiln Terminal.app"</code></p>
+      </details>
+      <details>
+        <summary>Linux</summary>
+        <p>AppImage: <code>chmod +x Kiln*Terminal*.AppImage</code> and run it. .deb: <code>sudo apt install ./Kiln*Terminal*.deb</code>. There is normally no warning.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section id="shortcuts">
+  <h2>Keyboard shortcuts</h2>
+  <p class="lead"><kbd>Mod</kbd> is <kbd>Cmd</kbd> on macOS and <kbd>Ctrl</kbd> on Windows and Linux. Every shortcut can be rebound in Settings.</p>
+  <div class="tablewrap">
+  <table class="keys">
+    <thead><tr><th scope="col">Action</th><th scope="col">Shortcut</th></tr></thead>
+    <tbody>
+      <tr><td>Command palette</td><td><kbd>Mod</kbd>+<kbd>K</kbd></td></tr>
+      <tr><td>New workspace</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td></tr>
+      <tr><td>Next / previous workspace</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> / <kbd>[</kbd></td></tr>
+      <tr><td>New / close tab</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> / <kbd>W</kbd></td></tr>
+      <tr><td>Next / previous tab</td><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td></tr>
+      <tr><td>Split right / down</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> / <kbd>E</kbd></td></tr>
+      <tr><td>Close pane</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></td></tr>
+      <tr><td>Move between panes</td><td><kbd>Mod</kbd>+<kbd>Alt</kbd>+<kbd>Arrow</kbd></td></tr>
+      <tr><td>Find in scrollback</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></td></tr>
+      <tr><td>Command history search</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></td></tr>
+      <tr><td>Rename</td><td><kbd>F2</kbd></td></tr>
+      <tr><td>Toggle sidebar</td><td><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td>Font size</td><td><kbd>Mod</kbd>+<kbd>=</kbd> / <kbd>-</kbd></td></tr>
+      <tr><td>Settings</td><td><kbd>Mod</kbd>+<kbd>,</kbd></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="faq">
+  <h2>FAQ</h2>
+  <details><summary>Is it free?</summary><p>Yes. Kiln Terminal is open source under the MIT license.</p></details>
+  <details><summary>Does it collect data?</summary><p>No telemetry, and this website has no trackers or cookies. Your workspaces are stored on your computer only.</p></details>
+  <details><summary>Why does my computer warn me?</summary><p>The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper do not know them. See <a href="#unsigned">the steps above</a>. You can also check the <a href="#verify">checksum</a>.</p></details>
+  <details><summary>How does it remember the directory?</summary><p>A small hook per shell reports the current folder at every prompt. bash, zsh, fish, PowerShell, Git Bash, WSL and Command Prompt are supported. Other shells work but reopen in your home folder.</p></details>
+  <details><summary>Can I share a workspace?</summary><p>Yes. Export it to a JSON file and import it on another computer. Startup commands in an imported file stay blocked until you review and allow them.</p></details>
+  <details><summary>Which systems are supported?</summary><p>Windows (.msi, .exe), macOS (.dmg, Apple silicon and Intel) and Linux (.AppImage, .deb, .rpm). Windows and macOS are newer and less tested, so please report problems.</p></details>
+  <details><summary>Found a bug or want a feature?</summary><p>Open an <a href="https://github.com/elvisfernandesofficial/kiln-term/issues">issue on GitHub</a>.</p></details>
+</section>
+</main>
+
+<footer>
+  <p><img src="icon.svg" alt="" width="20" height="20"> Kiln Terminal, MIT licensed.</p>
+  <p>
+    <a href="https://github.com/elvisfernandesofficial/kiln-term">GitHub</a> ·
+    <a href="https://github.com/elvisfernandesofficial/kiln-term/issues">Issues</a> ·
+    <a href="https://github.com/elvisfernandesofficial/kiln-term/releases">Releases</a> ·
+    <a href="https://github.com/elvisfernandesofficial/kiln-term/blob/main/LICENSE">License</a>
+  </p>
+</footer>
+<script src="main.js" defer></script>
+</body>
+</html>
