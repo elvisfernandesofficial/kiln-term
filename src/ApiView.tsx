@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { activeEnv, readSecret, runRequest } from "./apiSend";
+import { RunIcon } from "./ApiEditor";
 import { ApiAuthDialog } from "./ApiAuthDialog";
 import { saveSecret } from "./ApiSecretInput";
 import { ApiEditor } from "./ApiEditor";
@@ -317,7 +318,7 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
             onChange={(e) => setLine(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); sendLine(); } }}
           />
-          <button className="api-run" disabled={!line.trim()} onClick={sendLine}>Send ↵</button>
+          <button className="api-run" disabled={!line.trim()} onClick={sendLine} title="Send (Enter)" aria-label="Send"><RunIcon /></button>
         </div>
       </div>
       {authOpen && <ApiAuthDialog api={api} onChange={(identities, active) => commit((a) => ({ ...a, identities, identity: active }))} onClose={() => setAuthOpen(false)} />}

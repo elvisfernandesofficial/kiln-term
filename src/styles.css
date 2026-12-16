@@ -375,7 +375,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .api-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .api-btn.danger { color: var(--api-bad); }
 .api-link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font-size: inherit; }
-.api-run { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 5px 16px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.api-run { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 5px 10px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .api-run:disabled { opacity: .5; cursor: default; }
 .api-x { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 0 4px; font-size: 16px; line-height: 1; }
 .api-x:hover { color: var(--api-bad); }
@@ -479,3 +479,5 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .api-lock { background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; opacity: .4; padding: 2px 3px; filter: grayscale(1); }
 .api-lock:hover { opacity: .8; border-color: var(--border); }
 .api-lock.on { opacity: 1; filter: none; border-color: var(--accent); }
+.api-spin { width: 14px; height: 14px; border: 2px solid #fff6; border-top-color: #fff; border-radius: 50%; animation: api-spin .7s linear infinite; }
+@keyframes api-spin { to { transform: rotate(360deg); } }

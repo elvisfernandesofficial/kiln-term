@@ -67,7 +67,7 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, identities,
             {METHODS.map((m) => <option key={m}>{m}</option>)}
           </select>
           <input value={ep.url} aria-label="Address" placeholder="{{baseUrl}}/path" spellCheck={false} onChange={(e) => set({ url: e.target.value })} />
-          <button className="api-run" disabled={running} onClick={onRun} title="Send (Ctrl+Enter)">{running ? "…" : "Run"}</button>
+          <button className="api-run" disabled={running} onClick={onRun} title="Run (Ctrl+Enter)" aria-label="Run">{running ? <span className="api-spin" /> : <RunIcon />}</button>
         </div>
         <div className="api-preview">
           {missing.length > 0 ? (
@@ -144,5 +144,15 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, identities,
         )}
       </div>
     </div>
+  );
+}
+
+/** A chevron inside a circle: "go". */
+export function RunIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <path d="m10 8 4 4-4 4" />
+    </svg>
   );
 }
