@@ -76,6 +76,8 @@ export type Action =
   | { type: "tab/color"; id: string; color?: string }
   | { type: "tab/icon"; id: string; icon?: string }
   | { type: "tab/reorder"; from: number; to: number }
+  /** Move a tab one step (or more) left (negative) or right (positive). */
+  | { type: "tab/move"; id: string; delta: number }
   | { type: "pane/split"; dir: SplitDir; shell?: string; ssh?: SshTarget; id?: string }
   | { type: "pane/close"; id?: string }
   | { type: "pane/focus"; id: string }
@@ -401,6 +403,13 @@ export function reducer(state: AppState, action: Action): AppState {
       });
     case "tab/reorder":
       return updateActive(state, (w) => ({ ...w, tabs: move(w.tabs, action.from, action.to) }));
+    case "tab/move":
+      return updateActive(state, (w) => {
+        const from = w.tabs.findIndex((t) => t.id === action.id);
+        if (from < 0) return w;
+        const to = Math.max(0, Math.min(w.tabs.length - 1, from + action.delta));
+        return to === from ? w : { ...w, tabs: move(w.tabs, from, to) };
+      });
     case "snippets/set":
       return { ...state, snippets: sanitizeSnippets(action.snippets) };
     case "settings/update":
