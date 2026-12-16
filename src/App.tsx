@@ -237,6 +237,8 @@ function Main({ initial }: { initial: AppState }) {
         case "tab.rename": setRenamingTab(ws.activeTabId); break;
         case "tab.close": dispatch({ type: "tab/close", id: ws.activeTabId }); break;
         case "tab.next": dispatch({ type: "tab/select", id: cycle(ws.tabs, ws.activeTabId, 1).id }); break;
+        case "tab.moveLeft": dispatch({ type: "tab/move", id: ws.activeTabId, delta: -1 }); break;
+        case "tab.moveRight": dispatch({ type: "tab/move", id: ws.activeTabId, delta: 1 }); break;
         case "tab.prev": dispatch({ type: "tab/select", id: cycle(ws.tabs, ws.activeTabId, -1).id }); break;
         case "pane.splitRight": dispatch({ type: "pane/split", dir: "row" }); break;
         case "pane.splitDown": dispatch({ type: "pane/split", dir: "column" }); break;

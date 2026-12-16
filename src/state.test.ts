@@ -44,6 +44,22 @@ describe("tabs", () => {
     expect(s.workspaces[0].activeTabId).toBe(s.workspaces[0].tabs[0].id);
   });
 
+  it("moves a tab left/right, clamps at the ends, keeps the active tab", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add" });
+    s = reducer(s, { type: "tab/add" });
+    const w = () => s.workspaces[0];
+    const ids = w().tabs.map((t) => t.id);
+    const active = w().activeTabId;
+    s = reducer(s, { type: "tab/move", id: ids[0], delta: -1 });
+    expect(w().tabs.map((t) => t.id)).toEqual(ids);
+    s = reducer(s, { type: "tab/move", id: ids[0], delta: 1 });
+    expect(w().tabs.map((t) => t.id)).toEqual([ids[1], ids[0], ids[2]]);
+    s = reducer(s, { type: "tab/move", id: ids[2], delta: -5 });
+    expect(w().tabs.map((t) => t.id)).toEqual([ids[2], ids[1], ids[0]]);
+    expect(w().activeTabId).toBe(active);
+  });
+
   it("records cwd on the right tab", () => {
     let s = initialState();
     const id = s.workspaces[0].tabs[0].focusedPane;

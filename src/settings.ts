@@ -16,6 +16,8 @@ export const ACTIONS: ActionDef[] = [
   { id: "tab.rename", title: "Rename tab", defaultKey: "F2" },
   { id: "tab.next", title: "Next tab", defaultKey: "Ctrl+Tab" },
   { id: "tab.prev", title: "Previous tab", defaultKey: "Ctrl+Shift+Tab" },
+  { id: "tab.moveLeft", title: "Move tab left", defaultKey: "Mod+Shift+PageUp" },
+  { id: "tab.moveRight", title: "Move tab right", defaultKey: "Mod+Shift+PageDown" },
   { id: "pane.splitRight", title: "Split pane right", defaultKey: "Mod+Shift+D" },
   { id: "pane.splitDown", title: "Split pane down", defaultKey: "Mod+Shift+E" },
   { id: "pane.close", title: "Close pane", defaultKey: "Mod+Shift+X" },
