@@ -63,6 +63,7 @@ const PREFIX: [string, Category][] = [
   ["ssh:", "SSH"],
   ["sshsplit:", "SSH"],
   ["ws:", "Workspaces"],
+  ["savedws:", "Workspaces"],
   ["tab:", "Tabs"],
   ["workspace.", "Workspaces"],
   ["tab.", "Tabs"],

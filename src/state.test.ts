@@ -398,3 +398,66 @@ describe("ssh panes", () => {
     expect(JSON.stringify(s)).not.toContain("hunter2");
   });
 });
+
+describe("closing and saved workspaces", () => {
+  const base = () => {
+    let s = initialState();
+    s = reducer(s, { type: "workspace/create", name: "Api" });
+    return s;
+  };
+
+  it("close moves a workspace to the saved list with everything intact", () => {
+    let s = base();
+    const api = s.workspaces[1];
+    s = reducer(s, { type: "workspace/icon", id: api.id, icon: "🔥" });
+    s = reducer(s, { type: "workspace/color", id: api.id, color: "blue" });
+    const before = s.workspaces[1];
+    s = reducer(s, { type: "workspace/close", id: api.id });
+    expect(s.workspaces.map((w) => w.name)).toEqual(["Default"]);
+    expect(s.activeWorkspaceId).toBe(s.workspaces[0].id);
+    expect(s.closed).toEqual([before]);
+  });
+
+  it("closing the last open workspace leaves a fresh one", () => {
+    let s = initialState();
+    const only = s.workspaces[0];
+    s = reducer(s, { type: "workspace/close", id: only.id });
+    expect(s.workspaces).toHaveLength(1);
+    expect(s.workspaces[0].id).not.toBe(only.id);
+    expect(s.closed?.[0].id).toBe(only.id);
+  });
+
+  it("open brings it back active, renaming on a clash, and empties the list", () => {
+    let s = base();
+    const api = s.workspaces[1];
+    s = reducer(s, { type: "workspace/close", id: api.id });
+    s = reducer(s, { type: "workspace/create", name: "Api" });
+    s = reducer(s, { type: "workspace/open", id: api.id });
+    expect(s.workspaces.map((w) => w.name)).toEqual(["Default", "Api", "Api 2"]);
+    expect(s.activeWorkspaceId).toBe(api.id);
+    expect(s.closed).toBeUndefined();
+  });
+
+  it("deleteSaved forgets a saved workspace; unknown ids change nothing", () => {
+    let s = base();
+    const api = s.workspaces[1];
+    s = reducer(s, { type: "workspace/close", id: api.id });
+    expect(reducer(s, { type: "workspace/deleteSaved", id: "nope" })).toBe(s);
+    s = reducer(s, { type: "workspace/deleteSaved", id: api.id });
+    expect(s.closed).toBeUndefined();
+  });
+
+  it("saved workspaces survive a save and load, and old saves without them still load", () => {
+    let s = base();
+    const api = s.workspaces[1];
+    s = reducer(s, { type: "workspace/close", id: api.id });
+    const back = sanitize(JSON.parse(JSON.stringify(s)))!;
+    expect(back.closed?.map((w) => w.name)).toEqual(["Api"]);
+    const old = JSON.parse(JSON.stringify(initialState()));
+    expect(sanitize(old)!.closed).toBeUndefined();
+    // A saved workspace that clashes with an open id is dropped, junk is ignored.
+    const bad = JSON.parse(JSON.stringify(s));
+    bad.closed.push(bad.workspaces[0], { nope: 1 });
+    expect(sanitize(bad)!.closed).toHaveLength(1);
+  });
+});

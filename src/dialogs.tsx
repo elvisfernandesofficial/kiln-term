@@ -3,6 +3,7 @@ import { cleanStartup, MAX_STARTUP_LINES } from "./startup";
 import { missingShells, summarize, type PortableFile, type StartupEntry } from "./portable";
 import type { Workspace } from "./state";
 import { leaves } from "./panes";
+import type { BusyPane } from "./running";
 import { shellName, type ShellInfo } from "./shells";
 
 export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode }) {
@@ -220,6 +221,41 @@ export function ReleaseNotesDialog({ version, notes, onClose }: { version: strin
   return (
     <Modal title={`What's new in ${version}`} onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
       <pre className="release-notes">{notes.trim() || "No release notes were provided for this version."}</pre>
+    </Modal>
+  );
+}
+
+export function CloseWorkspaceDialog({ name, mode, busy, onConfirm, onClose }: { name: string; mode: "close" | "delete"; busy: BusyPane[]; onConfirm: () => void; onClose: () => void }) {
+  const del = mode === "delete";
+  return (
+    <Modal
+      title={del ? `Delete "${name}"?` : `Close "${name}"?`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose} autoFocus>Cancel</button>
+          <button className={`btn ${del ? "danger" : "primary"}`} onClick={onConfirm}>
+            {del ? "Stop programs and delete" : "Stop programs and close"}
+          </button>
+        </>
+      }
+    >
+      <p>These programs are still running in this workspace and will be stopped:</p>
+      <ul className="busy-list">
+        {busy.map((b) => (
+          <li key={b.paneId}>
+            <strong>{b.tab}</strong>
+            {b.lines.map((l, i) => (
+              <div key={i} className="busy-line">{l}</div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <p className="muted">
+        {del
+          ? "The workspace and its saved layout will be removed for good."
+          : "The workspace stays in your saved list, with its tabs, folders and settings. Reopen it any time to start fresh terminals in the same folders."}
+      </p>
     </Modal>
   );
 }
