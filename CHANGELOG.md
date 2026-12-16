@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.8](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.7...v0.1.8) (2026-12-16)
+
+### Features
+
+* cogwheel settings menu and shortcut editor ([#92](https://github.com/elvisfernandesofficial/kiln-term/issues/92)-[#97](https://github.com/elvisfernandesofficial/kiln-term/issues/97)) ([#98](https://github.com/elvisfernandesofficial/kiln-term/issues/98)) ([5f08a85](https://github.com/elvisfernandesofficial/kiln-term/commit/5f08a85487d730d3eefdab4616093e02e5939b89))
+* offline help panel with searchable bundled docs and action buttons ([#72](https://github.com/elvisfernandesofficial/kiln-term/issues/72)) ([#91](https://github.com/elvisfernandesofficial/kiln-term/issues/91)) ([8d98b0e](https://github.com/elvisfernandesofficial/kiln-term/commit/8d98b0e75e9acd2df59cc84a380d9d6158678f35))
+
 ## [0.1.7](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.6...v0.1.7) (2026-12-16)
 
 ### Features
