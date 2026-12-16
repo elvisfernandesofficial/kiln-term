@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.9](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.8...v0.1.9) (2026-12-16)
+
+### Features
+
+* close workspaces and keep them saved, saved list, running-program warning ([#99](https://github.com/elvisfernandesofficial/kiln-term/issues/99), [#100](https://github.com/elvisfernandesofficial/kiln-term/issues/100)) ([#104](https://github.com/elvisfernandesofficial/kiln-term/issues/104)) ([1554914](https://github.com/elvisfernandesofficial/kiln-term/commit/15549145bba647f856a52ed8581d2711f56802cb))
+* GPU usage in the running processes panel ([#105](https://github.com/elvisfernandesofficial/kiln-term/issues/105)) ([#106](https://github.com/elvisfernandesofficial/kiln-term/issues/106)) ([565f6cd](https://github.com/elvisfernandesofficial/kiln-term/commit/565f6cdbd7ccfaf5ca4b053013b68fdf41c5504d))
+* running processes panel (Kiln processes, other processes, CPU/RAM/disk) ([#102](https://github.com/elvisfernandesofficial/kiln-term/issues/102)) ([#103](https://github.com/elvisfernandesofficial/kiln-term/issues/103)) ([3f0c7e4](https://github.com/elvisfernandesofficial/kiln-term/commit/3f0c7e434a3b4e9e28afb9041decd2875468098c))
+
+### Bug Fixes
+
+* × closes a workspace; delete is a trash icon on saved workspaces with a permanent-delete confirm ([#107](https://github.com/elvisfernandesofficial/kiln-term/issues/107)) ([#108](https://github.com/elvisfernandesofficial/kiln-term/issues/108)) ([2497bdc](https://github.com/elvisfernandesofficial/kiln-term/commit/2497bdc80ef2c91702d16705b066d9a528ca3811))
+
 ## [0.1.8](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.7...v0.1.8) (2026-12-16)
 
 ### Features
