@@ -5,6 +5,8 @@ import { colorHex } from "./colors";
 import type { MenuItem } from "./ContextMenu";
 import { leaves } from "./panes";
 import { Icon } from "./icons";
+import { artCssUrl } from "./art";
+import { getTheme } from "./themes";
 
 interface Props {
   workspaces: Workspace[];
@@ -17,11 +19,14 @@ interface Props {
   onImport: () => void;
   onReviewStartup: (id: string) => void;
   pickIcon: (target: { kind: "workspace"; id: string }) => void;
+  pickArt: (target: { kind: "workspace"; id: string }) => void;
+  themeId: string;
 }
 
 const hasStartup = (w: Workspace) => w.tabs.some((t) => leaves(t.root).some((l) => l.startup));
 
-export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon }: Props) {
+export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon, pickArt, themeId }: Props) {
+  const accent = getTheme(themeId).ui.accent;
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
@@ -43,12 +48,18 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
             onClick={() => dispatch({ type: "workspace/switch", id: w.id })}
             onDoubleClick={() => setRenaming(w.id)}
             onMouseLeave={() => confirmDelete === w.id && setConfirmDelete(null)}
-            style={w.color ? ({ "--ws-color": colorHex(w.color) } as React.CSSProperties) : undefined}
+            style={
+              (w.color || w.art
+                ? { ...(w.color ? { "--ws-color": colorHex(w.color) } : {}), ...(w.art ? { "--ws-art": artCssUrl(w.art, accent) } : {}) }
+                : undefined) as React.CSSProperties | undefined
+            }
+            data-art={w.art}
             data-color={w.color}
             onContextMenu={(e) =>
               openMenu(e, [
                 { kind: "item", label: "Rename", run: () => setRenaming(w.id) },
                 { kind: "item", label: "Icon…", run: () => pickIcon({ kind: "workspace", id: w.id }) },
+                { kind: "item", label: "Background…", run: () => pickArt({ kind: "workspace", id: w.id }) },
                 { kind: "item", label: "Duplicate", run: () => dispatch({ type: "workspace/duplicate", id: w.id }) },
                 { kind: "separator" },
                 { kind: "item", label: "Export workspace…", run: () => onExport(w.id) },

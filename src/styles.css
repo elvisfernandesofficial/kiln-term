@@ -49,7 +49,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .terminals { flex: 1; min-height: 0; position: relative; }
 .workspace-pane, .tab-pane { position: absolute; inset: 0; }
 .pane-area { position: absolute; inset: 0; }
-.pane { position: absolute; min-width: 0; min-height: 0; box-sizing: border-box; }
+.pane { position: absolute; min-width: 0; min-height: 0; box-sizing: border-box; background: var(--bg); }
+.pane-art { position: absolute; inset: 0; background-repeat: no-repeat; background-size: cover; background-position: center bottom; pointer-events: none; }
 .pane-focused::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--accent, #ff8a3d); opacity: .55; pointer-events: none; }
 .pane-actions { position: absolute; top: 4px; right: 10px; z-index: 3; display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--bg-2); opacity: 0; transition: opacity .12s; }
 .pane:hover .pane-actions, .pane-focused .pane-actions, .pane-actions:focus-within { opacity: .85; }
@@ -175,3 +176,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .update-banner span { flex: 1; }
 .update-banner progress { width: 160px; }
 .release-notes { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; font: inherit; font-size: 12px; margin: 0; }
+
+/* Line-art backgrounds (issue #22) */
+.workspace-item[data-art] { position: relative; isolation: isolate; overflow: hidden; }
+.workspace-item[data-art]::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--ws-art); background-size: cover; background-position: center bottom; opacity: .55; pointer-events: none; }
+.art-picker { width: 640px; max-width: 94vw; }
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.art-cell { position: relative; padding: 0; height: 84px; border: 1px solid var(--border); border-radius: 6px; background-color: var(--bg); background-size: cover; background-position: center bottom; color: var(--fg); cursor: pointer; overflow: hidden; text-align: left; }
+.art-cell:hover, .art-cell:focus-visible { border-color: var(--accent); outline: none; }
+.art-cell.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.art-cell span { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; font-size: 11px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.art-cell.none { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--dim); }
+.art-slider { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; font-size: 12px; color: var(--dim); }
+.art-slider input { flex: 1; }

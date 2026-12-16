@@ -1,5 +1,6 @@
 import { isColorId } from "./colors";
 import { sanitizeIcon } from "./icons";
+import { sanitizeArt, sanitizePaneArt } from "./art";
 import { acceptCwd, cleanCwd } from "./cwd";
 import {
   cloneTree, findLeaf, leaves, mapLeaf, neighbor, removeLeaf, sanitizeNode, setRatio, splitLeaf,
@@ -36,6 +37,8 @@ export interface Workspace {
    */
   startupUntrusted?: boolean;
   icon?: string;
+  /** Line-art background id (art.ts): shown on the workspace button and behind its terminals. */
+  art?: string;
 }
 
 export interface AppState {
@@ -53,6 +56,8 @@ export type Action =
   | { type: "workspace/switch"; id: string }
   | { type: "workspace/color"; id: string; color?: string }
   | { type: "workspace/icon"; id: string; icon?: string }
+  | { type: "workspace/art"; id: string; art?: string }
+  | { type: "pane/art"; id: string; art?: string }
   | { type: "workspace/reorder"; from: number; to: number }
   | { type: "workspace/add"; workspaces: Workspace[]; onClash: "rename" | "replace" }
   | { type: "workspace/trust"; id: string; trusted: boolean }
@@ -142,6 +147,7 @@ export function sanitize(raw: unknown): AppState | null {
       color: isColorId(w.color) ? w.color : undefined,
       startupUntrusted: w.startupUntrusted === true ? true : undefined,
       icon: sanitizeIcon(w.icon),
+      art: sanitizeArt(w.art),
     });
   }
   if (workspaces.length === 0) return null;
@@ -233,6 +239,7 @@ export function reducer(state: AppState, action: Action): AppState {
         startupUntrusted: src.startupUntrusted,
         color: src.color,
         icon: src.icon,
+        art: src.art,
       };
       const idx = state.workspaces.indexOf(src);
       const workspaces = state.workspaces.slice();
@@ -303,6 +310,21 @@ export function reducer(state: AppState, action: Action): AppState {
         const startup = cleanStartup(action.startup);
         if (leaf.startup === startup) return t;
         return { ...t, root: mapLeaf(t.root, action.id, (l) => ({ ...l, startup })) };
+      });
+    case "workspace/art": {
+      const art = sanitizeArt(action.art);
+      return {
+        ...state,
+        workspaces: state.workspaces.map((w) => (w.id === action.id ? { ...w, art } : w)),
+      };
+    }
+    case "pane/art":
+      return mapTabs(state, (t) => {
+        const leaf = findLeaf(t.root, action.id);
+        if (!leaf) return t;
+        const art = sanitizePaneArt(action.art);
+        if (leaf.art === art) return t;
+        return { ...t, root: mapLeaf(t.root, action.id, (l) => ({ ...l, art })) };
       });
     case "workspace/icon": {
       const icon = sanitizeIcon(action.icon);
