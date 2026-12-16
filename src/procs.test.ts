@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busySummary, orderGroups, depths, formatBytes, formatPct, paneLabel, percent, type KilnGroup } from "./procs";
+import { gpuDetail, busySummary, orderGroups, depths, formatBytes, formatPct, paneLabel, percent, type KilnGroup } from "./procs";
 import type { Workspace } from "./state";
 
 const leaf = (id: string) => ({ kind: "leaf" as const, id });
@@ -58,5 +58,10 @@ describe("processes panel helpers", () => {
     const owner: Record<string, string> = { a: "p3", b: "p1", c: "p2" };
     const sorted = orderGroups(ws(), [g("a"), g("zzz"), g("b"), g("c")], (id) => owner[id]).map((x) => x.ptyId);
     expect(sorted).toEqual(["b", "c", "a", "zzz"]);
+  });
+
+  it("describes a GPU with whatever the driver reports", () => {
+    expect(gpuDetail({ name: "x", usage: 12.4, memUsed: 1024 ** 3, memTotal: 4 * 1024 ** 3 })).toBe("12% busy · 1.0 GB of 4.0 GB video memory");
+    expect(gpuDetail({ name: "x", usage: null, memUsed: null, memTotal: null })).toBe("no live numbers from the driver");
   });
 });

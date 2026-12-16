@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 use sysinfo::{
-    CpuRefreshKind, DiskRefreshKind, Disks, MemoryRefreshKind, Pid, ProcessRefreshKind,
+    CpuRefreshKind, DiskRefreshKind, Disks, Gpus, MemoryRefreshKind, Pid, ProcessRefreshKind,
     ProcessesToUpdate, RefreshKind, System, UpdateKind, MINIMUM_CPU_UPDATE_INTERVAL,
 };
 
@@ -114,6 +114,37 @@ pub struct DiskRow {
 
 #[derive(Clone, Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct GpuRow {
+    pub name: String,
+    /// 0 to 100, when the driver reports it.
+    pub usage: Option<f32>,
+    pub mem_used: Option<u64>,
+    pub mem_total: Option<u64>,
+}
+
+/// Read the graphics cards. Done fresh on each reading (not kept in the shared
+/// state, because the handle is not safe to move between threads); a machine
+/// without GPU support just gets an empty list.
+fn gpu_rows() -> Vec<GpuRow> {
+    let Ok(gpus) = Gpus::new_with_refreshed_list() else { return Vec::new() };
+    gpus.iter()
+        .map(|g| GpuRow {
+            name: [g.vendor(), g.model()].into_iter().flatten().collect::<Vec<_>>().join(" ").trim().to_string(),
+            usage: g.usage().map(|u| u.clamp(0.0, 100.0)),
+            mem_used: g.used_memory(),
+            mem_total: g.total_memory().filter(|t| *t > 0),
+        })
+        .map(|mut r| {
+            if r.name.is_empty() {
+                r.name = "Graphics card".into();
+            }
+            r
+        })
+        .collect()
+}
+
+#[derive(Clone, Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub cpu: f32,
     pub cpu_count: usize,
@@ -122,6 +153,7 @@ pub struct Snapshot {
     pub swap_used: u64,
     pub swap_total: u64,
     pub disks: Vec<DiskRow>,
+    pub gpus: Vec<GpuRow>,
     pub kiln: Vec<KilnGroup>,
     pub others: Vec<ProcRow>,
     /// Other processes that match the search (before the limit).
@@ -301,6 +333,7 @@ pub async fn procs_snapshot(
                 swap_used: m.sys.used_swap(),
                 swap_total: m.sys.total_swap(),
                 disks: disk_rows(&m.disks),
+                gpus: gpu_rows(),
                 kiln,
                 others,
                 others_matched,
@@ -412,6 +445,7 @@ mod tests {
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].procs[0].pid, me);
         assert!(groups[0].procs[0].mem > 0);
+        let _ = gpu_rows(); // must not panic on machines without a GPU
         assert!(!disk_rows(&m.disks).iter().any(|d| d.total == 0));
     }
 }
