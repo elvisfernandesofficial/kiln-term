@@ -1,0 +1,117 @@
+name: publish-packages
+
+# Runs when YOU click "Publish release" on a draft (hashes must come from the published release,
+# so this cannot run on the tag push). It regenerates the Scoop and Homebrew files from the real
+# SHA256SUMS and pushes them to the scoop-kiln and homebrew-kiln repos. winget is opt-in.
+# Safe by design: the release is already public and never depends on this; each target is its own
+# job (one failing does not stop the others); re-running changes nothing if the files are current.
+# Setup and re-run steps: RELEASING.md, "Automatic package-manager updates".
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, for example v0.1.7 (re-run / test)'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  generate:
+    # Pre-releases are not offered through package managers (same rule as in-app updates).
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate manifests from the published SHA256SUMS
+        run: |
+          # The checksums job may still be finishing if a release was published very fast: retry.
+          for i in 1 2 3 4 5 6; do
+            node packaging/update.mjs "$TAG" && exit 0
+            echo "Attempt $i failed, waiting 30s..."; sleep 30
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packaging
+          path: |
+            packaging/scoop
+            packaging/homebrew
+
+  push:
+    needs: generate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Scoop
+            repo: elvisfernandesofficial/scoop-kiln
+            src: scoop/kiln-terminal.json
+            dest: bucket/kiln-terminal.json
+          - name: Homebrew
+            repo: elvisfernandesofficial/homebrew-kiln
+            src: homebrew/Casks/kiln-terminal.rb
+            dest: Casks/kiln-terminal.rb
+    env:
+      PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packaging
+          path: gen
+      - name: Update ${{ matrix.name }}
+        run: |
+          if [ -z "$PACKAGES_TOKEN" ]; then
+            echo "::warning::Secret PACKAGES_TOKEN is not set, so ${{ matrix.name }} was NOT updated. See RELEASING.md."
+            exit 0
+          fi
+          version() { grep -oE '"?version"?[: ]+"[0-9]+\.[0-9]+\.[0-9]+"' "$1" | head -n1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+'; }
+          git clone --depth 1 "https://x-access-token:${PACKAGES_TOKEN}@github.com/${{ matrix.repo }}.git" target
+          new="gen/${{ matrix.src }}"; old="target/${{ matrix.dest }}"
+          if [ -f "$old" ]; then
+            nv=$(version "$new"); ov=$(version "$old")
+            if [ "$nv" != "$ov" ] && [ "$(printf '%s\n%s\n' "$nv" "$ov" | sort -V | tail -n1)" = "$ov" ]; then
+              echo "${{ matrix.repo }} already has $ov, newer than $nv. Not downgrading."; exit 0
+            fi
+          fi
+          mkdir -p "$(dirname "$old")"; cp "$new" "$old"
+          cd target
+          if git diff --quiet && [ -z "$(git status --porcelain)" ]; then echo "Already up to date."; exit 0; fi
+          git config user.name "kiln-release-bot"
+          git config user.email "kiln-release-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "kiln-terminal ${TAG#v}"
+          for i in 1 2 3; do git push && exit 0; git pull --rebase; done
+          exit 1
+
+  winget:
+    # Off until you set the repo variable WINGET_ENABLED to true (RELEASING.md).
+    if: vars.WINGET_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - name: Submit the winget update PR
+        shell: pwsh
+        run: |
+          if (-not $env:WINGET_TOKEN) { Write-Host "::warning::Secret WINGET_TOKEN is not set, winget was NOT updated."; exit 0 }
+          $v = $env:TAG.TrimStart('v')
+          $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/Kiln.Terminal_${v}_x64-setup.exe"
+          # Already in winget-pkgs? Then nothing to do (makes re-runs safe).
+          $path = "manifests/e/ElvisFernandes/KilnTerminal/$v"
+          $h = @{ Authorization = "Bearer $env:WINGET_TOKEN"; 'User-Agent' = 'kiln-release' }
+          try { Invoke-RestMethod -Headers $h "https://api.github.com/repos/microsoft/winget-pkgs/contents/$path" | Out-Null; Write-Host "$v is already in winget-pkgs."; exit 0 } catch { }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe update ElvisFernandes.KilnTerminal --version $v --urls $url --submit --token $env:WINGET_TOKEN
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
