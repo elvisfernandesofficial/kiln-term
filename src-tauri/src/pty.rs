@@ -48,6 +48,7 @@ pub fn pty_spawn(
     rows: u16,
     cwd: Option<String>,
     shell: Option<String>,
+    ssh: Option<crate::ssh::SshTarget>,
     on_event: Channel<PtyEvent>,
 ) -> Result<String, String> {
     let pair = native_pty_system()
@@ -59,36 +60,52 @@ pub fn pty_spawn(
         })
         .map_err(|e| e.to_string())?;
 
-    let list = shells.get();
-    let env_shell = std::env::var("SHELL").ok().filter(|_| !cfg!(windows));
-    let (shell, notice) = shells::resolve(&list, shell.as_deref(), env_shell.as_deref(), &shells::canonical)
-        .ok_or_else(|| "no shell found on this machine".to_string())?;
-    // Best effort: without integration the shell still works, we just can't
-    // track its directory.
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map(|d| d.join("shell-integration"))
-        .ok()
-        .filter(|d| crate::integration::install_scripts(d).is_ok());
-    let plan = shells::start_plan_for(shell, cwd.as_deref(), home_dir());
-    crate::log::write(&format!(
-        "spawn shell={} cwd={:?} start={:?} fallback={} size={}x{}",
-        shell.id,
-        cwd,
-        plan.as_ref().and_then(|p| p.dir.clone()),
-        plan.as_ref().map_or(false, |p| p.fell_back()),
-        cols,
-        rows
-    ));
-    let cmd = shells::command_for(shell, cwd.as_deref(), home_dir(), dir.as_deref());
+    let mut notice = None;
+    let cmd = if let Some(target) = ssh.as_ref() {
+        target.validate()?;
+        let program = crate::ssh::find_client()?;
+        crate::log::write(&format!("spawn ssh target={} size={}x{}", target.label(), cols, rows));
+        crate::ssh::command_for(&program, target)
+    } else {
+        let list = shells.get();
+        let env_shell = std::env::var("SHELL").ok().filter(|_| !cfg!(windows));
+        let (shell, n) = shells::resolve(&list, shell.as_deref(), env_shell.as_deref(), &shells::canonical)
+            .ok_or_else(|| "no shell found on this machine".to_string())?;
+        notice = n;
+        // Best effort: without integration the shell still works, we just can't
+        // track its directory.
+        let dir = app
+            .path()
+            .app_config_dir()
+            .map(|d| d.join("shell-integration"))
+            .ok()
+            .filter(|d| crate::integration::install_scripts(d).is_ok());
+        let plan = shells::start_plan_for(shell, cwd.as_deref(), home_dir());
+        crate::log::write(&format!(
+            "spawn shell={} cwd={:?} start={:?} fallback={} size={}x{}",
+            shell.id,
+            cwd,
+            plan.as_ref().and_then(|p| p.dir.clone()),
+            plan.as_ref().map_or(false, |p| p.fell_back()),
+            cols,
+            rows
+        ));
+        if let Some(p) = plan.filter(|p| p.fell_back()) {
+            let _ = on_event.send(PtyEvent::CwdFallback {
+                requested: p.requested.unwrap_or_default(),
+                used: p.dir,
+            });
+        }
+        shells::command_for(shell, cwd.as_deref(), home_dir(), dir.as_deref())
+    };
+    let what = ssh.as_ref().map(|t| format!("ssh {}", t.label())).unwrap_or_else(|| "shell".into());
 
     let child = pair
         .slave
         .spawn_command(cmd)
         .map_err(|e| {
-            crate::log::write(&format!("spawn FAILED shell={} err={e}", shell.id));
-            format!("Could not start {}: {e}", shell.name)
+            crate::log::write(&format!("spawn FAILED {what} err={e}"));
+            format!("Could not start {what}: {e}")
         })?;
     drop(pair.slave);
 
@@ -99,13 +116,6 @@ pub fn pty_spawn(
     if let Some(n) = notice {
         let msg = format!("\x1b[33m[Kiln] {n}\x1b[0m\r\n");
         let _ = on_event.send(PtyEvent::Data { data: STANDARD.encode(msg) });
-    }
-
-    if let Some(p) = plan.filter(|p| p.fell_back()) {
-        let _ = on_event.send(PtyEvent::CwdFallback {
-            requested: p.requested.unwrap_or_default(),
-            used: p.dir,
-        });
     }
 
     let id = uuid::Uuid::new_v4().to_string();

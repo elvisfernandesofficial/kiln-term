@@ -6,6 +6,7 @@ import type { MenuItem } from "./ContextMenu";
 import { shellName, type ShellInfo } from "./shells";
 import { findLeaf, leaves } from "./panes";
 import { Icon } from "./icons";
+import type { SshProfile } from "./ssh";
 
 interface Props {
   tabs: Tab[];
@@ -15,20 +16,33 @@ interface Props {
   setRenaming: (id: string | null) => void;
   openMenu: (e: React.MouseEvent, items: MenuItem[]) => void;
   shells: ShellInfo[];
+  sshProfiles: SshProfile[];
+  onConnectSsh: (p: SshProfile) => void;
+  onManageSsh: () => void;
   /** The workspace's startup commands are blocked. */
   startupBlocked: boolean;
   onEditStartup: (paneId: string) => void;
   pickIcon: (target: { kind: "tab"; id: string }) => void;
 }
 
-export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, startupBlocked, onEditStartup, pickIcon }: Props) {
-  const newWith = (cwd?: string): MenuItem[] =>
-    shells.length < 2
+export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, sshProfiles, onConnectSsh, onManageSsh, startupBlocked, onEditStartup, pickIcon }: Props) {
+  const newWith = (cwd?: string): MenuItem[] => [
+    ...(shells.length < 2
       ? []
       : [
-          { kind: "label", text: "New terminal with" },
+          { kind: "label", text: "New terminal with" } as MenuItem,
           ...shells.map((s): MenuItem => ({ kind: "item", label: s.name, run: () => dispatch({ type: "tab/add", shell: s.id, cwd }) })),
-        ];
+        ]),
+    ...(sshProfiles.length === 0
+      ? []
+      : [
+          ...(shells.length < 2 ? [] : [{ kind: "separator" } as MenuItem]),
+          { kind: "label", text: "SSH" } as MenuItem,
+          ...sshProfiles.map((p): MenuItem => ({ kind: "item", label: p.name, run: () => onConnectSsh(p) })),
+        ]),
+    ...(shells.length < 2 && sshProfiles.length === 0 ? [] : [{ kind: "separator" } as MenuItem, { kind: "item", label: "SSH profiles…", run: onManageSsh } as MenuItem]),
+  ];
+  const hasMenu = shells.length > 1 || sshProfiles.length > 0;
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
   return (
@@ -56,7 +70,7 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
               { kind: "item", label: "Icon…", run: () => pickIcon({ kind: "tab", id: t.id }) },
               { kind: "item", label: "Duplicate", run: () => dispatch({ type: "tab/duplicate", id: t.id }) },
               { kind: "item", label: findLeaf(t.root, t.focusedPane)?.startup ? "Edit startup command…" : "Set startup command…", run: () => onEditStartup(t.focusedPane) },
-              ...(shells.length > 1 ? [{ kind: "separator" } as MenuItem, ...newWith(t.cwd)] : []),
+              ...(hasMenu ? [{ kind: "separator" } as MenuItem, ...newWith(t.cwd)] : []),
               { kind: "separator" },
               { kind: "colors", current: t.color, onPick: (color) => dispatch({ type: "tab/color", id: t.id, color }) },
               { kind: "separator" },
@@ -93,11 +107,11 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
         className="tab-add"
         title="New tab (Ctrl+Shift+T)"
         onClick={() => dispatch({ type: "tab/add" })}
-        onContextMenu={(e) => shells.length > 1 && openMenu(e, newWith())}
+        onContextMenu={(e) => hasMenu && openMenu(e, newWith())}
       >
         +
       </button>
-      {shells.length > 1 && (
+      {hasMenu && (
         <button className="tab-add-shell" title="New terminal with…" onClick={(e) => openMenu(e, newWith())}>
           ▾
         </button>

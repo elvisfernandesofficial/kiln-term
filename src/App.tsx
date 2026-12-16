@@ -6,6 +6,8 @@ import { TabBar } from "./TabBar";
 import { CommandPalette, type PaletteItem } from "./CommandPalette";
 import { FindBar } from "./FindBar";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
+import { SshModal } from "./SshModal";
+import { targetOf, type SshProfile } from "./ssh";
 import { SettingsModal } from "./SettingsModal";
 import { IconPicker } from "./IconPicker";
 import { reducer, type AppState } from "./state";
@@ -24,7 +26,7 @@ import { ImportDialog, ReleaseNotesDialog, RestartDialog, StartupEditor, Startup
 import { UpdateBanner } from "./UpdateBanner";
 import { useUpdates } from "./useUpdates";
 
-type Overlay = "palette" | "history" | "settings" | "icon" | "startup" | "import" | "review" | "restart" | "notes" | null;
+type Overlay = "palette" | "history" | "settings" | "icon" | "startup" | "import" | "review" | "restart" | "notes" | "ssh" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 
 export default function App() {
@@ -242,6 +244,7 @@ function Main({ initial }: { initial: AppState }) {
 
   const isAppShortcut = useCallback((e: KeyboardEvent) => actionForEvent(latest.current.settings, e) !== null, []);
 
+  const connectSsh = useCallback((p: SshProfile) => dispatch({ type: "tab/add", ssh: targetOf(p), title: p.name }), []);
   const paletteItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = ACTIONS.filter((a) => a.id !== "palette.open").map((a) => ({
       id: a.id,
@@ -271,6 +274,11 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `newshell:${sh.id}`, title: `New terminal with: ${sh.name}`, run: () => dispatch({ type: "tab/add", shell: sh.id }) });
       items.push({ id: `splitshell:${sh.id}`, title: `Split pane right with: ${sh.name}`, run: () => dispatch({ type: "pane/split", dir: "row", shell: sh.id }) });
     }
+    items.push({ id: "ssh.manage", title: "SSH profiles…", run: () => setOverlay("ssh") });
+    for (const p of settings.sshProfiles) {
+      items.push({ id: `ssh:${p.id}`, title: `SSH: ${p.name}`, run: () => connectSsh(p) });
+      items.push({ id: `sshsplit:${p.id}`, title: `Split pane right with SSH: ${p.name}`, run: () => dispatch({ type: "pane/split", dir: "row", ssh: targetOf(p) }) });
+    }
     items.push({ id: "tab.duplicate", title: "Duplicate current tab", run: () => dispatch({ type: "tab/duplicate", id: active.activeTabId }) });
     items.push({ id: "tab.closeOthers", title: "Close other tabs", run: () => dispatch({ type: "tab/closeOthers", id: active.activeTabId }) });
     for (const c of COLORS) {
@@ -294,7 +302,7 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `theme:${t.id}`, title: `Theme: ${t.name}`, run: () => dispatch({ type: "settings/update", patch: { themeId: t.id } }) });
     }
     return items;
-  }, [settings, state.workspaces, active, runAction, shells, pickIcon, exportWs, importWs, editStartup, runStartupNow, activePane, updates.check]);
+  }, [settings, state.workspaces, active, connectSsh, runAction, shells, pickIcon, exportWs, importWs, editStartup, runStartupNow, activePane, updates.check]);
 
   const historyItems = useMemo<PaletteItem[]>(
     () =>
@@ -312,7 +320,7 @@ function Main({ initial }: { initial: AppState }) {
     <div className="app">
       {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
           <div className="startup-banner" role="alert">
             <span>⚠ This workspace has startup commands that are blocked. They will not run until you allow them.</span>
@@ -448,6 +456,15 @@ function Main({ initial }: { initial: AppState }) {
           shells={shells}
           onChange={(patch) => dispatch({ type: "settings/update", patch })}
           onCheckUpdates={() => void updates.check()}
+          onManageSsh={() => setOverlay("ssh")}
+          onClose={closeOverlay}
+        />
+      )}
+      {overlay === "ssh" && (
+        <SshModal
+          profiles={settings.sshProfiles}
+          onChange={(sshProfiles) => dispatch({ type: "settings/update", patch: { sshProfiles } })}
+          onConnect={(p) => { connectSsh(p); setOverlay(null); }}
           onClose={closeOverlay}
         />
       )}

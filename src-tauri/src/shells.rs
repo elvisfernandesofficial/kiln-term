@@ -525,7 +525,7 @@ pub fn command_for(shell: &Shell, cwd: Option<&str>, home: Option<String>, integ
 // ---------------------------------------------------------------------------
 // Detection (touches the machine)
 
-fn path_lookup(name: &str) -> Option<String> {
+pub fn path_lookup(name: &str) -> Option<String> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ""] } else { &[""] };
     let paths = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&paths) {

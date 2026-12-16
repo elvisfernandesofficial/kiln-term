@@ -334,3 +334,51 @@ describe("directory memory is never lost", () => {
     expect(leaves(first(s).root)[0].cwd).toBeUndefined();
   });
 });
+
+describe("ssh panes", () => {
+  const target = { host: "box.example.com", user: "me", port: 2222 };
+
+  it("opens a profile as a new tab titled with its name and no local shell or directory", () => {
+    let s = initialState();
+    s = reducer(s, { type: "tab/add", ssh: target, title: "Prod" });
+    const ws = s.workspaces[0];
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)!;
+    expect(tab.title).toBe("Prod");
+    const leaf = leaves(tab.root)[0];
+    expect(leaf.ssh).toEqual(target);
+    expect(leaf.shell).toBeUndefined();
+    expect(leaf.cwd).toBeUndefined();
+  });
+
+  it("splitting an ssh pane gives a local shell, unless an ssh target is asked for", () => {
+    let s = reducer(initialState(), { type: "tab/add", ssh: target, title: "Prod" });
+    s = reducer(s, { type: "pane/split", dir: "row" });
+    let ws = s.workspaces[0];
+    let ls = leaves(ws.tabs.find((t) => t.id === ws.activeTabId)!.root);
+    expect(ls.map((l) => !!l.ssh)).toEqual([true, false]);
+    s = reducer(s, { type: "pane/split", dir: "column", ssh: { host: "other" } });
+    ws = s.workspaces[0];
+    ls = leaves(ws.tabs.find((t) => t.id === ws.activeTabId)!.root);
+    expect(ls.filter((l) => l.ssh).length).toBe(2);
+  });
+
+  it("keeps the target through save and load, and drops a damaged one", () => {
+    const s = reducer(initialState(), { type: "tab/add", ssh: target, title: "Prod" });
+    const back = sanitize(JSON.parse(JSON.stringify(s)))!;
+    const ws = back.workspaces[0];
+    expect(leaves(ws.tabs.find((t) => t.title === "Prod")!.root)[0].ssh).toEqual(target);
+    const bad = JSON.parse(JSON.stringify(s));
+    bad.workspaces[0].tabs.find((t: { title: string }) => t.title === "Prod").root.ssh = { host: "-oProxyCommand=x" };
+    const loaded = sanitize(bad)!;
+    expect(leaves(loaded.workspaces[0].tabs.find((t) => t.title === "Prod")!.root)[0].ssh).toBeUndefined();
+  });
+
+  it("keeps profiles in settings and never a password", () => {
+    const s = reducer(initialState(), {
+      type: "settings/update",
+      patch: { sshProfiles: [{ id: "a", name: "Prod", host: "h", password: "hunter2" } as never] },
+    });
+    expect(s.settings.sshProfiles).toHaveLength(1);
+    expect(JSON.stringify(s)).not.toContain("hunter2");
+  });
+});

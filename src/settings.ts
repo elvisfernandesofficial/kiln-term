@@ -1,4 +1,5 @@
 import { defaultThemeId, themes } from "./themes";
+import { sanitizeProfiles, type SshProfile } from "./ssh";
 
 export interface ActionDef {
   id: string;
@@ -42,6 +43,8 @@ export interface Settings {
   startupOnRestore: boolean;
   /** Check for new Kiln versions in the background (on by default). */
   autoUpdate: boolean;
+  /** Saved SSH connections. Hold no passwords: ssh asks for those in the terminal. */
+  sshProfiles: SshProfile[];
   /** Overrides by action id; an empty string means "unbound". */
   keybindings: Record<string, string>;
 }
@@ -52,6 +55,7 @@ export const defaultSettings = (): Settings => ({
   sidebarVisible: true,
   startupOnRestore: false,
   autoUpdate: true,
+  sshProfiles: [],
   keybindings: {},
 });
 
@@ -72,6 +76,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     startupOnRestore: typeof r.startupOnRestore === "boolean" ? r.startupOnRestore : d.startupOnRestore,
     autoUpdate: typeof r.autoUpdate === "boolean" ? r.autoUpdate : d.autoUpdate,
     defaultShell: typeof r.defaultShell === "string" && r.defaultShell && r.defaultShell.length < 512 ? r.defaultShell : undefined,
+    sshProfiles: sanitizeProfiles(r.sshProfiles),
     keybindings,
   };
 }

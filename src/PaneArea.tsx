@@ -108,6 +108,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
               fontSize={fontSize}
               isAppShortcut={isAppShortcut}
               shell={l.shell ?? defaultShell}
+              ssh={l.ssh}
               cwd={l.cwd}
               currentCwd={l.cwd}
               startup={l.startup}

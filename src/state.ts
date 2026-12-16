@@ -6,6 +6,7 @@ import {
   type FocusDir, type Leaf, type PaneNode, type SplitDir,
 } from "./panes";
 import { cleanStartup } from "./startup";
+import type { SshTarget } from "./ssh";
 import { defaultSettings, sanitizeSettings, type Settings } from "./settings";
 
 export interface Tab {
@@ -58,7 +59,7 @@ export type Action =
   | { type: "workspace/trust"; id: string; trusted: boolean }
   | { type: "workspace/clearStartup"; id: string }
   | { type: "pane/startup"; id: string; startup?: string }
-  | { type: "tab/add"; cwd?: string; shell?: string }
+  | { type: "tab/add"; cwd?: string; shell?: string; ssh?: SshTarget; title?: string }
   | { type: "tab/close"; id: string }
   | { type: "tab/select"; id: string }
   | { type: "tab/rename"; id: string; title: string }
@@ -67,7 +68,7 @@ export type Action =
   | { type: "tab/color"; id: string; color?: string }
   | { type: "tab/icon"; id: string; icon?: string }
   | { type: "tab/reorder"; from: number; to: number }
-  | { type: "pane/split"; dir: SplitDir; shell?: string; id?: string }
+  | { type: "pane/split"; dir: SplitDir; shell?: string; ssh?: SshTarget; id?: string }
   | { type: "pane/close"; id?: string }
   | { type: "pane/focus"; id: string }
   | { type: "pane/focusDir"; dir: FocusDir }
@@ -78,8 +79,8 @@ export type Action =
 export const uid = (): string =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
-export function newTab(title = "Terminal", cwd?: string, shell?: string): Tab {
-  const leaf: Leaf = { kind: "leaf", id: uid(), cwd, shell };
+export function newTab(title = "Terminal", cwd?: string, shell?: string, ssh?: SshTarget): Tab {
+  const leaf: Leaf = { kind: "leaf", id: uid(), cwd, shell, ssh };
   return { id: uid(), title, cwd, root: leaf, focusedPane: leaf.id };
 }
 
@@ -322,7 +323,10 @@ export function reducer(state: AppState, action: Action): AppState {
         // New tabs open where the current tab is, unless told otherwise.
         const here = w.tabs.find((t) => t.id === w.activeTabId)?.cwd;
         // The shell is the one asked for, else the default shell from settings.
-        const tab = newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here, action.shell ?? state.settings.defaultShell);
+        // An SSH tab has no local directory and no local shell.
+        const tab = action.ssh
+          ? newTab(action.title || action.ssh.host, undefined, undefined, action.ssh)
+          : newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here, action.shell ?? state.settings.defaultShell);
         return { ...w, tabs: [...w.tabs, tab], activeTabId: tab.id };
       });
     case "tab/close":
@@ -378,7 +382,10 @@ export function reducer(state: AppState, action: Action): AppState {
         const src = findLeaf(t.root, action.id ?? t.focusedPane);
         if (!src) return t;
         // A new pane runs the shell asked for, else the same shell as the pane it splits.
-        const fresh: Leaf = { kind: "leaf", id: uid(), cwd: src.cwd ?? t.cwd, shell: action.shell ?? src.shell };
+        // A pane split from an SSH pane is a local shell unless an SSH target is asked for.
+        const fresh: Leaf = action.ssh
+          ? { kind: "leaf", id: uid(), ssh: action.ssh }
+          : { kind: "leaf", id: uid(), cwd: src.ssh ? t.cwd : src.cwd ?? t.cwd, shell: action.shell ?? src.shell };
         return withFocus({ ...t, root: splitLeaf(t.root, src.id, action.dir, fresh, uid()) }, fresh.id);
       });
     case "pane/close": {
