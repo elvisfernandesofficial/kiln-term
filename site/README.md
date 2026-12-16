@@ -2,6 +2,8 @@
 
 Plain HTML/CSS/JS, no build step, no tracking. Everything in this folder is published as-is by `.github/workflows/pages.yml`.
 
+The hero demo is `img/demo.webm` and `img/demo.mp4` (small loops) with `img/demo.gif` as the fallback, all made from `docs/demo.gif`. Re-encode them if the GIF changes (ffmpeg, see the PR that added them).
+
 Preview locally: `cd site && python3 -m http.server 8080`, then open http://localhost:8080
 
 ## Publish (GitHub Pages)
