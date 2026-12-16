@@ -8,6 +8,7 @@ import {
 } from "./panes";
 import { cleanStartup } from "./startup";
 import { defaultSettings, sanitizeSettings, type Settings } from "./settings";
+import { sanitizeSnippets, type Snippet } from "./snippets";
 
 export interface Tab {
   id: string;
@@ -46,6 +47,8 @@ export interface AppState {
   workspaces: Workspace[];
   activeWorkspaceId: string;
   settings: Settings;
+  /** Saved command snippets (see snippets.ts). Missing in older saves. */
+  snippets?: Snippet[];
 }
 
 export type Action =
@@ -78,7 +81,8 @@ export type Action =
   | { type: "pane/focusDir"; dir: FocusDir }
   | { type: "pane/resize"; splitId: string; ratio: number }
   | { type: "pane/cwd"; id: string; cwd: string }
-  | { type: "settings/update"; patch: Partial<Settings> };
+  | { type: "settings/update"; patch: Partial<Settings> }
+  | { type: "snippets/set"; snippets: Snippet[] };
 
 export const uid = (): string =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
@@ -154,7 +158,7 @@ export function sanitize(raw: unknown): AppState | null {
   const activeWorkspaceId = workspaces.some((w) => w.id === r.activeWorkspaceId)
     ? (r.activeWorkspaceId as string)
     : workspaces[0].id;
-  return { version: 1, workspaces, activeWorkspaceId, settings: sanitizeSettings(r.settings) };
+  return { version: 1, workspaces, activeWorkspaceId, settings: sanitizeSettings(r.settings), snippets: sanitizeSnippets(r.snippets) };
 }
 
 function clearStartup(n: PaneNode): PaneNode {
@@ -393,6 +397,8 @@ export function reducer(state: AppState, action: Action): AppState {
       });
     case "tab/reorder":
       return updateActive(state, (w) => ({ ...w, tabs: move(w.tabs, action.from, action.to) }));
+    case "snippets/set":
+      return { ...state, snippets: sanitizeSnippets(action.snippets) };
     case "settings/update":
       return { ...state, settings: sanitizeSettings({ ...state.settings, ...action.patch }) };
     case "pane/split":
