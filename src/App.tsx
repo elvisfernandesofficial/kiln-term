@@ -34,6 +34,7 @@ import { exportSnippets, mergeSnippets, parseSnippets, snippetRunInput, stringif
 import { UpdateBanner } from "./UpdateBanner";
 import { useUpdates } from "./useUpdates";
 
+type CloseMode = "close" | "delete" | "deleteSaved";
 type Overlay = "palette" | "history" | "settings" | "shortcuts" | "menu" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | "closews" | "processes" | "saved" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 type ArtTarget = { kind: "workspace" | "pane"; id: string };
@@ -99,7 +100,7 @@ function Main({ initial }: { initial: AppState }) {
   const updates = useUpdates(state.settings.autoUpdate, setNotice);
   const [startupPane, setStartupPane] = useState<string | null>(null);
   const [reviewWs, setReviewWs] = useState<string | null>(null);
-  const [closing, setClosing] = useState<{ id: string; mode: "close" | "delete"; busy: BusyPane[] } | null>(null);
+  const [closing, setClosing] = useState<{ id: string; mode: CloseMode; busy: BusyPane[] } | null>(null);
   const [pendingImport, setPendingImport] = useState<{ file: PortableFile; name: string } | null>(null);
 
   const { settings } = state;
@@ -165,20 +166,26 @@ function Main({ initial }: { initial: AppState }) {
     }
   }, []);
 
-  const applyClose = useCallback((id: string, mode: "close" | "delete") => {
+  const applyClose = useCallback((id: string, mode: CloseMode) => {
     const name = latest.current.workspaces.find((w) => w.id === id)?.name;
-    dispatch({ type: mode === "close" ? "workspace/close" : "workspace/delete", id });
+    dispatch({ type: mode === "close" ? "workspace/close" : mode === "delete" ? "workspace/delete" : "workspace/deleteSaved", id });
     if (mode === "close" && name) setNotice(`Closed "${name}". It is saved: reopen it from Saved workspaces.`);
   }, []);
 
-  // Closing or deleting stops the terminals, so list anything still running first.
+  // Closing stops the terminals, so list anything still running first. Deleting always asks.
   const requestClose = useCallback(
-    async (id: string, mode: "close" | "delete") => {
+    async (id: string, mode: CloseMode) => {
+      if (mode === "deleteSaved") {
+        if (!latest.current.closed?.some((w) => w.id === id)) return;
+        setClosing({ id, mode, busy: [] });
+        setOverlay("closews");
+        return;
+      }
       const ws = latest.current.workspaces.find((w) => w.id === id);
       if (!ws) return;
       const busy = await findBusy(ws, (paneId) => getTerminal(paneId)?.ptyId() ?? null);
       debugLog(`${mode} workspace "${ws.name}" running=${busy.length}`);
-      if (busy.length === 0) return applyClose(id, mode);
+      if (busy.length === 0 && mode === "close") return applyClose(id, mode);
       setClosing({ id, mode, busy });
       setOverlay("closews");
     },
@@ -463,7 +470,7 @@ function Main({ initial }: { initial: AppState }) {
 
   return (
     <div className="app">
-      {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} saved={state.closed ?? []} onCloseWorkspace={(id) => void requestClose(id, "close")} onDeleteWorkspace={(id) => void requestClose(id, "delete")} onOpenSaved={openSaved} onDeleteSaved={(id) => dispatch({ type: "workspace/deleteSaved", id })} onShowSaved={() => setOverlay("saved")} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
+      {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} saved={state.closed ?? []} onCloseWorkspace={(id) => void requestClose(id, "close")} onDeleteWorkspace={(id) => void requestClose(id, "delete")} onOpenSaved={openSaved} onDeleteSaved={(id) => void requestClose(id, "deleteSaved")} onShowSaved={() => setOverlay("saved")} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
       <main className="main">
         <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} onHelp={() => setOverlay("help")} onSettingsMenu={() => setOverlay("menu")} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
@@ -538,7 +545,7 @@ function Main({ initial }: { initial: AppState }) {
       )}
       {overlay === "closews" && closing && (
         <CloseWorkspaceDialog
-          name={state.workspaces.find((w) => w.id === closing.id)?.name ?? ""}
+          name={[...state.workspaces, ...(state.closed ?? [])].find((w) => w.id === closing.id)?.name ?? ""}
           mode={closing.mode}
           busy={closing.busy}
           onClose={() => { setClosing(null); closeOverlay(); }}
