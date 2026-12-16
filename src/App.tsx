@@ -16,6 +16,7 @@ import { ArtPicker } from "./ArtPicker";
 import { reducer, uid, type AppState } from "./state";
 import { loadState, saveState } from "./storage";
 import { SettingsMenu } from "./SettingsMenu";
+import { ProcessesPanel } from "./ProcessesPanel";
 import { ACTIONS, actionForEvent, bindingFor, displayCombo } from "./settings";
 import { applyUiTheme, getTheme, themes } from "./themes";
 import { getTerminal } from "./registry";
@@ -32,7 +33,7 @@ import { exportSnippets, mergeSnippets, parseSnippets, snippetRunInput, stringif
 import { UpdateBanner } from "./UpdateBanner";
 import { useUpdates } from "./useUpdates";
 
-type Overlay = "palette" | "history" | "settings" | "shortcuts" | "menu" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | null;
+type Overlay = "palette" | "history" | "settings" | "shortcuts" | "menu" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | "processes" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 type ArtTarget = { kind: "workspace" | "pane"; id: string };
 
@@ -269,6 +270,7 @@ function Main({ initial }: { initial: AppState }) {
         case "settings.open": setOverlay("settings"); break;
         case "shortcuts.open": setOverlay("shortcuts"); break;
         case "help.open": setOverlay("help"); break;
+        case "processes.open": setOverlay("processes"); break;
         case "sidebar.collapse": dispatch({ type: "settings/update", patch: { sidebarCollapsed: !s.settings.sidebarCollapsed, sidebarVisible: true } }); break;
         case "sidebar.toggle": dispatch({ type: "settings/update", patch: { sidebarVisible: !s.settings.sidebarVisible } }); break;
       }
@@ -474,6 +476,7 @@ function Main({ initial }: { initial: AppState }) {
         </div>
       </main>
       {menu && <ContextMenu {...menu} onClose={closeMenu} />}
+      {overlay === "processes" && <ProcessesPanel workspaces={state.workspaces} onClose={closeOverlay} />}
       {overlay === "help" && <HelpPanel settings={settings} onRun={runHelpCommand} onClose={closeOverlay} />}
       {overlay === "palette" && <CommandPalette items={paletteItems} placeholder="Type a command…" onClose={closeOverlay} />}
       {overlay === "snippetpick" && (

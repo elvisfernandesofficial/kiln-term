@@ -2,6 +2,7 @@ mod files;
 mod history;
 mod integration;
 mod log;
+mod procs;
 mod pty;
 mod shells;
 mod ssh;
@@ -19,11 +20,15 @@ pub fn run() {
         })
         .manage(pty::PtyState::default())
         .manage(shells::ShellCache::default())
+        .manage(procs::ProcState::default())
         .invoke_handler(tauri::generate_handler![
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
+            procs::procs_snapshot,
+            procs::procs_under,
+            procs::procs_stop,
             shells::shells_list,
             files::file_export,
             files::file_import,
