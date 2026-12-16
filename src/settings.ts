@@ -26,6 +26,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "workspace.next", title: "Next workspace", defaultKey: "Mod+Shift+]" },
   { id: "workspace.prev", title: "Previous workspace", defaultKey: "Mod+Shift+[" },
   { id: "find.open", title: "Find in scrollback", defaultKey: "Mod+Shift+F" },
+  { id: "snippets.open", title: "Insert a saved snippet", defaultKey: "Mod+Shift+S" },
   { id: "history.open", title: "Search command history", defaultKey: "Mod+Shift+H" },
   { id: "font.increase", title: "Increase font size", defaultKey: "Mod+=" },
   { id: "font.decrease", title: "Decrease font size", defaultKey: "Mod+-" },

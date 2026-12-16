@@ -10,7 +10,7 @@ import { SshModal } from "./SshModal";
 import { targetOf, type SshProfile } from "./ssh";
 import { SettingsModal } from "./SettingsModal";
 import { IconPicker } from "./IconPicker";
-import { reducer, type AppState } from "./state";
+import { reducer, uid, type AppState } from "./state";
 import { loadState, saveState } from "./storage";
 import { ACTIONS, actionForEvent, bindingFor, displayCombo } from "./settings";
 import { applyUiTheme, getTheme, themes } from "./themes";
@@ -23,10 +23,12 @@ import { startupInput } from "./startup";
 import { buildWorkspaces, exportFileName, exportWorkspaces, parsePortable, stringifyPortable, type PortableFile } from "./portable";
 import { openTextFile, saveTextFile } from "./portableIO";
 import { ImportDialog, ReleaseNotesDialog, RestartDialog, StartupEditor, StartupReview, type ImportChoice } from "./dialogs";
+import { SnippetsDialog } from "./SnippetsDialog";
+import { exportSnippets, mergeSnippets, parseSnippets, snippetRunInput, stringifySnippets } from "./snippets";
 import { UpdateBanner } from "./UpdateBanner";
 import { useUpdates } from "./useUpdates";
 
-type Overlay = "palette" | "history" | "settings" | "icon" | "startup" | "import" | "review" | "restart" | "notes" | "ssh" | null;
+type Overlay = "palette" | "history" | "settings" | "icon" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 
 export default function App() {
@@ -189,6 +191,31 @@ function Main({ initial }: { initial: AppState }) {
     [pendingImport, shells, focusTerminal],
   );
 
+  const exportSnips = useCallback(async () => {
+    const list = latest.current.snippets ?? [];
+    if (list.length === 0) return;
+    try {
+      const path = await saveTextFile("kiln-snippets.json", stringifySnippets(exportSnippets(list)), "Export snippets");
+      if (path) setNotice(`Exported ${list.length === 1 ? "1 snippet" : `${list.length} snippets`} to ${path}.`);
+    } catch (e) {
+      setNotice(`Export failed: ${String(e)}`);
+    }
+  }, []);
+
+  const importSnips = useCallback(async () => {
+    try {
+      const picked = await openTextFile("Import snippets");
+      if (!picked) return;
+      const parsed = parseSnippets(picked.contents);
+      if (!parsed.ok) return setNotice(`Could not import ${picked.name}: ${parsed.error}`);
+      const { snippets, added } = mergeSnippets(latest.current.snippets ?? [], parsed.snippets, uid);
+      dispatch({ type: "snippets/set", snippets });
+      setNotice(`Imported ${added} ${added === 1 ? "snippet" : "snippets"}${added < parsed.snippets.length ? ` (${parsed.snippets.length - added} already existed)` : ""}. Nothing was run.`);
+    } catch (e) {
+      setNotice(`Import failed: ${String(e)}`);
+    }
+  }, []);
+
   const closeOverlay = useCallback(() => {
     setOverlay(null);
     focusTerminal();
@@ -218,6 +245,7 @@ function Main({ initial }: { initial: AppState }) {
         case "workspace.next": dispatch({ type: "workspace/switch", id: cycle(s.workspaces, ws.id, 1).id }); break;
         case "workspace.prev": dispatch({ type: "workspace/switch", id: cycle(s.workspaces, ws.id, -1).id }); break;
         case "find.open": setFindOpen(true); break;
+        case "snippets.open": setOverlay((s.snippets ?? []).length ? "snippetpick" : "snippets"); break;
         case "history.open":
           void invoke<string[]>("history_load", { limit: 5000 }).then(setHistory).catch(() => setHistory([]));
           setOverlay("history");
@@ -252,6 +280,7 @@ function Main({ initial }: { initial: AppState }) {
       hint: displayCombo(bindingFor(settings, a.id)),
       run: () => runAction(a.id),
     }));
+    items.push({ id: "snippets.manage", title: "Manage snippets…", run: () => setOverlay("snippets") });
     items.push({ id: "update.check", title: "Check for updates…", run: () => void updates.check() });
     items.push({
       id: "debug.log",
@@ -303,6 +332,23 @@ function Main({ initial }: { initial: AppState }) {
     }
     return items;
   }, [settings, state.workspaces, active, connectSsh, runAction, shells, pickIcon, exportWs, importWs, editStartup, runStartupNow, activePane, updates.check]);
+
+  const snippetItems = useMemo<PaletteItem[]>(
+    () =>
+      (state.snippets ?? []).map((s) => ({
+        id: s.id,
+        title: s.name,
+        hint: s.command.includes("\n") ? "multi-line" : s.command,
+        // Enter types it at the prompt for editing (pasted, so a multi-line snippet does not run); Ctrl/Cmd+Enter runs it.
+        run: (runNow) => {
+          const h = getTerminal(activePane);
+          if (!h) return;
+          if (runNow) h.write(snippetRunInput(s));
+          else h.term.paste(s.command);
+        },
+      })),
+    [state.snippets, activePane],
+  );
 
   const historyItems = useMemo<PaletteItem[]>(
     () =>
@@ -383,6 +429,22 @@ function Main({ initial }: { initial: AppState }) {
       </main>
       {menu && <ContextMenu {...menu} onClose={closeMenu} />}
       {overlay === "palette" && <CommandPalette items={paletteItems} placeholder="Type a command…" onClose={closeOverlay} />}
+      {overlay === "snippetpick" && (
+        <CommandPalette
+          items={snippetItems}
+          placeholder="Search snippets (Enter inserts, Ctrl/Cmd+Enter runs)"
+          onClose={closeOverlay}
+        />
+      )}
+      {overlay === "snippets" && (
+        <SnippetsDialog
+          snippets={state.snippets ?? []}
+          onChange={(snippets) => dispatch({ type: "snippets/set", snippets })}
+          onImport={() => void importSnips()}
+          onExport={() => void exportSnips()}
+          onClose={closeOverlay}
+        />
+      )}
       {overlay === "history" && (
         <CommandPalette
           items={historyItems}
