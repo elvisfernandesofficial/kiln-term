@@ -7,6 +7,8 @@ import { CommandPalette, type PaletteItem } from "./CommandPalette";
 import { FindBar } from "./FindBar";
 import { ContextMenu, type MenuItem, type MenuState } from "./ContextMenu";
 import { SshModal } from "./SshModal";
+import { HelpPanel } from "./HelpPanel";
+import { EXTRA_COMMANDS, isExtraCommand, type ExtraCommandId } from "./help";
 import { targetOf, type SshProfile } from "./ssh";
 import { SettingsModal } from "./SettingsModal";
 import { IconPicker } from "./IconPicker";
@@ -29,7 +31,7 @@ import { exportSnippets, mergeSnippets, parseSnippets, snippetRunInput, stringif
 import { UpdateBanner } from "./UpdateBanner";
 import { useUpdates } from "./useUpdates";
 
-type Overlay = "palette" | "history" | "settings" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | null;
+type Overlay = "palette" | "history" | "settings" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 type ArtTarget = { kind: "workspace" | "pane"; id: string };
 
@@ -264,6 +266,7 @@ function Main({ initial }: { initial: AppState }) {
         case "font.increase": dispatch({ type: "settings/update", patch: { fontSize: s.settings.fontSize + 1 } }); break;
         case "font.decrease": dispatch({ type: "settings/update", patch: { fontSize: s.settings.fontSize - 1 } }); break;
         case "settings.open": setOverlay("settings"); break;
+        case "help.open": setOverlay("help"); break;
         case "sidebar.collapse": dispatch({ type: "settings/update", patch: { sidebarCollapsed: !s.settings.sidebarCollapsed, sidebarVisible: true } }); break;
         case "sidebar.toggle": dispatch({ type: "settings/update", patch: { sidebarVisible: !s.settings.sidebarVisible } }); break;
       }
@@ -285,6 +288,38 @@ function Main({ initial }: { initial: AppState }) {
   const isAppShortcut = useCallback((e: KeyboardEvent) => actionForEvent(latest.current.settings, e) !== null, []);
 
   const connectSsh = useCallback((p: SshProfile) => dispatch({ type: "tab/add", ssh: targetOf(p), title: p.name }), []);
+  // Every command a help button may run besides keyboard actions. Typed on EXTRA_COMMANDS, so adding one there without handling it here fails the build.
+  const extra: Record<ExtraCommandId, () => void> = {
+    "snippets.manage": () => setOverlay("snippets"),
+    "ssh.manage": () => setOverlay("ssh"),
+    "ws.export": () => void exportWs([active.id]),
+    "ws.exportAll": () => void exportWs("all"),
+    "ws.import": () => void importWs(),
+    "ws.rename": () => setRenamingWs(active.id),
+    "ws.icon": () => pickIcon({ kind: "workspace", id: active.id }),
+    "tab.icon": () => pickIcon({ kind: "tab", id: active.activeTabId }),
+    "ws.art": () => pickArt({ kind: "workspace", id: active.id }),
+    "pane.art": () => pickArt({ kind: "pane", id: activePane }),
+    "startup.set": () => editStartup(activePane),
+    "tab.duplicate": () => dispatch({ type: "tab/duplicate", id: active.activeTabId }),
+    "update.check": () => void updates.check(),
+    "debug.log": () =>
+      void debugLogPath().then((p) => {
+        getTerminal(activePane)?.term.write(`\r\n\x1b[36m[Kiln] Debug log: ${p ?? "unavailable"}\x1b[0m\r\n`);
+      }),
+  };
+  const extraRef = useRef(extra);
+  extraRef.current = extra;
+  const runHelpCommand = useCallback(
+    (id: string) => {
+      if (isExtraCommand(id)) extraRef.current[id]();
+      else runAction(id);
+      // Dialogs and the palette take focus themselves; plain actions hand it back to the terminal.
+      focusTerminal();
+    },
+    [runAction, focusTerminal],
+  );
+
   const paletteItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = ACTIONS.filter((a) => a.id !== "palette.open").map((a) => ({
       id: a.id,
@@ -292,44 +327,36 @@ function Main({ initial }: { initial: AppState }) {
       hint: displayCombo(bindingFor(settings, a.id)),
       run: () => runAction(a.id),
     }));
-    items.push({ id: "snippets.manage", title: "Manage snippets…", run: () => setOverlay("snippets") });
-    items.push({ id: "update.check", title: "Check for updates…", run: () => void updates.check() });
-    items.push({
-      id: "debug.log",
-      title: "Show debug log location",
-      run: () =>
-        void debugLogPath().then((p) => {
-          const msg = `\r\n\x1b[36m[Kiln] Debug log: ${p ?? "unavailable"}\x1b[0m\r\n`;
-          getTerminal(activePane)?.term.write(msg);
-        }),
-    });
-    items.push({ id: "ws.export", title: "Export current workspace…", run: () => void exportWs([active.id]) });
-    items.push({ id: "ws.exportAll", title: "Export all workspaces…", run: () => void exportWs("all") });
-    items.push({ id: "ws.import", title: "Import workspace…", run: () => void importWs() });
-    items.push({ id: "startup.set", title: "Set startup command for current pane…", run: () => editStartup(activePane) });
+    items.push({ id: "snippets.manage", title: EXTRA_COMMANDS["snippets.manage"], run: () => extraRef.current["snippets.manage"]() });
+    items.push({ id: "update.check", title: EXTRA_COMMANDS["update.check"], run: () => extraRef.current["update.check"]() });
+    items.push({ id: "debug.log", title: EXTRA_COMMANDS["debug.log"], run: () => extraRef.current["debug.log"]() });
+    items.push({ id: "ws.export", title: EXTRA_COMMANDS["ws.export"], run: () => extraRef.current["ws.export"]() });
+    items.push({ id: "ws.exportAll", title: EXTRA_COMMANDS["ws.exportAll"], run: () => extraRef.current["ws.exportAll"]() });
+    items.push({ id: "ws.import", title: EXTRA_COMMANDS["ws.import"], run: () => extraRef.current["ws.import"]() });
+    items.push({ id: "startup.set", title: EXTRA_COMMANDS["startup.set"], run: () => extraRef.current["startup.set"]() });
     items.push({ id: "startup.run", title: "Run startup command now (current pane)", run: () => runStartupNow(activePane) });
     if (active.tabs.some((t) => leaves(t.root).some((l) => l.startup)))
       items.push({ id: "startup.review", title: active.startupUntrusted ? "Review blocked startup commands…" : "Review startup commands…", run: () => { setReviewWs(active.id); setOverlay("review"); } });
-    items.push({ id: "ws.rename", title: "Rename current workspace", run: () => setRenamingWs(active.id) });
+    items.push({ id: "ws.rename", title: EXTRA_COMMANDS["ws.rename"], run: () => extraRef.current["ws.rename"]() });
     for (const sh of shells) {
       items.push({ id: `newshell:${sh.id}`, title: `New terminal with: ${sh.name}`, run: () => dispatch({ type: "tab/add", shell: sh.id }) });
       items.push({ id: `splitshell:${sh.id}`, title: `Split pane right with: ${sh.name}`, run: () => dispatch({ type: "pane/split", dir: "row", shell: sh.id }) });
     }
-    items.push({ id: "ssh.manage", title: "SSH profiles…", run: () => setOverlay("ssh") });
+    items.push({ id: "ssh.manage", title: EXTRA_COMMANDS["ssh.manage"], run: () => extraRef.current["ssh.manage"]() });
     for (const p of settings.sshProfiles) {
       items.push({ id: `ssh:${p.id}`, title: `SSH: ${p.name}`, run: () => connectSsh(p) });
       items.push({ id: `sshsplit:${p.id}`, title: `Split pane right with SSH: ${p.name}`, run: () => dispatch({ type: "pane/split", dir: "row", ssh: targetOf(p) }) });
     }
-    items.push({ id: "tab.duplicate", title: "Duplicate current tab", run: () => dispatch({ type: "tab/duplicate", id: active.activeTabId }) });
+    items.push({ id: "tab.duplicate", title: EXTRA_COMMANDS["tab.duplicate"], run: () => extraRef.current["tab.duplicate"]() });
     items.push({ id: "tab.closeOthers", title: "Close other tabs", run: () => dispatch({ type: "tab/closeOthers", id: active.activeTabId }) });
     for (const c of COLORS) {
       items.push({ id: `tabcolor:${c.id}`, title: `Color current tab: ${c.name}`, run: () => dispatch({ type: "tab/color", id: active.activeTabId, color: c.id }) });
       items.push({ id: `wscolor:${c.id}`, title: `Color current workspace: ${c.name}`, run: () => dispatch({ type: "workspace/color", id: active.id, color: c.id }) });
     }
-    items.push({ id: "tab.icon", title: "Set icon for current tab…", run: () => pickIcon({ kind: "tab", id: active.activeTabId }) });
-    items.push({ id: "ws.icon", title: "Set icon for current workspace…", run: () => pickIcon({ kind: "workspace", id: active.id }) });
-    items.push({ id: "ws.art", title: "Set background for current workspace…", run: () => pickArt({ kind: "workspace", id: active.id }) });
-    items.push({ id: "pane.art", title: "Set background for current terminal…", run: () => pickArt({ kind: "pane", id: activePane }) });
+    items.push({ id: "tab.icon", title: EXTRA_COMMANDS["tab.icon"], run: () => extraRef.current["tab.icon"]() });
+    items.push({ id: "ws.icon", title: EXTRA_COMMANDS["ws.icon"], run: () => extraRef.current["ws.icon"]() });
+    items.push({ id: "ws.art", title: EXTRA_COMMANDS["ws.art"], run: () => extraRef.current["ws.art"]() });
+    items.push({ id: "pane.art", title: EXTRA_COMMANDS["pane.art"], run: () => extraRef.current["pane.art"]() });
     items.push({ id: "icon.clear", title: "Clear icons of current tab and workspace", run: () => { dispatch({ type: "tab/icon", id: active.activeTabId }); dispatch({ type: "workspace/icon", id: active.id }); } });
     items.push({ id: "color.clear", title: "Clear colors of current tab and workspace", run: () => { dispatch({ type: "tab/color", id: active.activeTabId }); dispatch({ type: "workspace/color", id: active.id }); } });
     items.push({ id: "ws.duplicate", title: "Duplicate current workspace", run: () => dispatch({ type: "workspace/duplicate", id: active.id }) });
@@ -380,7 +407,7 @@ function Main({ initial }: { initial: AppState }) {
     <div className="app">
       {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} onHelp={() => setOverlay("help")} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
           <div className="startup-banner" role="alert">
             <span>⚠ This workspace has startup commands that are blocked. They will not run until you allow them.</span>
@@ -445,6 +472,7 @@ function Main({ initial }: { initial: AppState }) {
         </div>
       </main>
       {menu && <ContextMenu {...menu} onClose={closeMenu} />}
+      {overlay === "help" && <HelpPanel settings={settings} onRun={runHelpCommand} onClose={closeOverlay} />}
       {overlay === "palette" && <CommandPalette items={paletteItems} placeholder="Type a command…" onClose={closeOverlay} />}
       {overlay === "snippetpick" && (
         <CommandPalette

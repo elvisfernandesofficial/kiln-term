@@ -34,6 +34,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "font.increase", title: "Increase font size", defaultKey: "Mod+=" },
   { id: "font.decrease", title: "Decrease font size", defaultKey: "Mod+-" },
   { id: "settings.open", title: "Settings", defaultKey: "Mod+," },
+  { id: "help.open", title: "Help", defaultKey: "F1" },
   { id: "sidebar.toggle", title: "Show or hide sidebar", defaultKey: "Mod+Alt+B" },
   { id: "sidebar.collapse", title: "Collapse or expand sidebar to icons", defaultKey: "Mod+Shift+B" },
 ];

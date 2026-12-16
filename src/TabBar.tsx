@@ -23,9 +23,10 @@ interface Props {
   startupBlocked: boolean;
   onEditStartup: (paneId: string) => void;
   pickIcon: (target: { kind: "tab"; id: string }) => void;
+  onHelp: () => void;
 }
 
-export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, sshProfiles, onConnectSsh, onManageSsh, startupBlocked, onEditStartup, pickIcon }: Props) {
+export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, sshProfiles, onConnectSsh, onManageSsh, startupBlocked, onEditStartup, pickIcon, onHelp }: Props) {
   const newWith = (cwd?: string): MenuItem[] => [
     ...(shells.length < 2
       ? []
@@ -187,6 +188,9 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
           ▾
         </button>
       )}
+      <button className="tab-help" title="Help (search how to do anything)" aria-label="Help" onClick={onHelp}>
+        ?
+      </button>
     </div>
   );
 }
