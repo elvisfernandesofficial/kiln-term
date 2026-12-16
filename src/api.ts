@@ -54,6 +54,18 @@ export interface Endpoint {
   checks: Check[];
   /** Who this endpoint is sent as: the tab's current identity, nobody, or one identity always. */
   auth: "inherit" | "none" | string;
+  /** Came from the linked OpenAPI file: its name, address, docs and parameters follow the file. */
+  from?: "spec";
+  /** The user's own notes on a spec endpoint (kept when the file is read again). */
+  mine?: string;
+}
+
+/** A read-only link to an OpenAPI file on disk. */
+export interface SpecLink {
+  path: string;
+  name: string;
+  /** Modification time last read, so the file is only parsed again after a change. */
+  mtime?: number;
 }
 
 export interface EnvVar {
@@ -135,6 +147,10 @@ export interface ApiPane {
    * The first time the copy is shown it copies those secrets, so deleting one side never touches the other.
    */
   inherit?: Record<string, string>;
+  /** The linked OpenAPI file, if any. */
+  spec?: SpecLink;
+  /** A spec file the user said "no thanks" to, so it is not offered again. */
+  skip?: string;
 }
 
 let counter = 0;
@@ -546,6 +562,8 @@ export function sanitizeEndpoint(raw: unknown): Endpoint | null {
       ? raw.checks.slice(0, API_LIMITS.checks).flatMap((c) => (isObj(c) && CHECKS.includes(c.t as CheckKind) ? [{ t: c.t as CheckKind, v: text(c.v, 500) }] : []))
       : [],
     auth: raw.auth === "none" ? "none" : typeof raw.auth === "string" && ID_OK.test(raw.auth) && raw.auth !== "inherit" ? raw.auth : "inherit",
+    ...(raw.from === "spec" ? { from: "spec" as const } : {}),
+    ...(typeof raw.mine === "string" && raw.mine ? { mine: text(raw.mine, API_LIMITS.notes, true) } : {}),
   };
 }
 
@@ -629,6 +647,10 @@ export function sanitizeApi(raw: unknown): ApiPane | undefined {
   const cards = pruneCards((Array.isArray(raw.cards) ? raw.cards : []).slice(0, API_LIMITS.cards * 2).map(sanitizeCard).filter((c): c is Card => !!c));
   const selected = endpoints.some((e) => e.id === raw.selected) ? (raw.selected as string) : undefined;
   const inherit = sanitizeInherit(raw.inherit);
+  const spec = isObj(raw.spec) && typeof raw.spec.path === "string" && raw.spec.path && raw.spec.path.length <= 1000
+    ? { path: raw.spec.path, name: text(raw.spec.name, 200), ...(typeof raw.spec.mtime === "number" && Number.isFinite(raw.spec.mtime) ? { mtime: raw.spec.mtime } : {}) }
+    : undefined;
+  const skip = typeof raw.skip === "string" && raw.skip.length <= 1000 ? raw.skip : undefined;
   return {
     endpoints,
     envs,
@@ -638,6 +660,8 @@ export function sanitizeApi(raw: unknown): ApiPane | undefined {
     identity: identities.some((i) => i.id === raw.identity) ? (raw.identity as string) : identities[0].id,
     cards,
     ...(inherit ? { inherit } : {}),
+    ...(spec ? { spec } : {}),
+    ...(skip ? { skip } : {}),
   };
 }
 
@@ -689,6 +713,9 @@ export function remapApi(api: ApiPane, keepSecrets: boolean): ApiPane {
     identity: ids.get(api.identity) ?? identities[0].id,
     cards,
     ...(keepSecrets && Object.keys(inherit).length ? { inherit } : {}),
+    // A copy of the tab keeps its link; a file from someone else never brings one.
+    ...(keepSecrets && api.spec ? { spec: api.spec } : {}),
+    ...(keepSecrets && api.skip ? { skip: api.skip } : {}),
   };
 }
 
@@ -707,7 +734,8 @@ const scrubRows = (rows: KV[]): KV[] => rows.map((r) => (isSensitiveName(r.k) &&
  */
 export function exportApi(api: ApiPane): ApiPane {
   return {
-    endpoints: api.endpoints.map((e) => ({ ...e, params: scrubRows(e.params), headers: scrubRows(e.headers) })),
+    // The link to a file on this computer stays here; its endpoints travel as plain ones.
+    endpoints: api.endpoints.map(({ from: _from, ...e }) => ({ ...e, params: scrubRows(e.params), headers: scrubRows(e.headers) })),
     envs: api.envs.map((e) => ({ ...e, vars: e.vars.map((v) => (v.secret || (isSensitiveName(v.k) && v.v) ? { ...v, v: "", secret: true } : v)) })),
     env: api.env,
     selected: api.selected,

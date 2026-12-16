@@ -79,3 +79,7 @@ The API tab sends its requests with [reqwest](https://github.com/seanmonstar/req
 ## Keychain access (`keyring`)
 
 Secrets typed into the API tab are stored with [keyring](https://github.com/open-source-cooperative/keyring-rs) (MIT or Apache-2.0, at your option), which uses Windows Credential Manager, the macOS Keychain or the Linux Secret Service. They are never written to Kiln's own files.
+
+## YAML reader (`yaml`)
+
+The API tab reads OpenAPI files written in YAML with [yaml](https://github.com/eemeli/yaml) (ISC licence). It only parses text; it never runs anything.

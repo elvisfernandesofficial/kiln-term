@@ -85,9 +85,20 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, identities,
       <div className="api-pane-body">
         {tab === "about" && (
           <>
-            <div className="api-dim api-lbl">What this endpoint does</div>
-            <textarea value={ep.notes} placeholder="Write notes for yourself or your team" spellCheck={false} onChange={(e) => set({ notes: e.target.value })} />
-            <div className="api-row"><label>Group</label><input value={ep.group} spellCheck={false} onChange={(e) => set({ group: e.target.value })} /></div>
+            {ep.from === "spec" ? (
+              <>
+                <div className="api-dim api-lbl">From the linked file (read-only)</div>
+                <pre className="api-spec-docs">{ep.notes || "The file has no description for this endpoint."}</pre>
+                <div className="api-dim api-lbl">My notes</div>
+                <textarea value={ep.mine ?? ""} placeholder="Your own notes. These stay when the file changes." spellCheck={false} onChange={(e) => set({ mine: e.target.value })} />
+              </>
+            ) : (
+              <>
+                <div className="api-dim api-lbl">What this endpoint does</div>
+                <textarea value={ep.notes} placeholder="Write notes for yourself or your team" spellCheck={false} onChange={(e) => set({ notes: e.target.value })} />
+              </>
+            )}
+            <div className="api-row"><label>Group</label><input value={ep.group} disabled={ep.from === "spec"} spellCheck={false} onChange={(e) => set({ group: e.target.value })} /></div>
             <div className="api-row">
               {confirmDelete ? (
                 <>

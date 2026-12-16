@@ -62,6 +62,94 @@ pub async fn file_import(app: AppHandle, title: Option<String>) -> Result<Option
     Ok(Some(PickedFile { path: path.display().to_string(), name, contents }))
 }
 
+/// API spec files: OpenAPI as json or yaml. Nothing else is ever read through these commands.
+const SPEC_EXTS: [&str; 3] = ["json", "yaml", "yml"];
+const SPEC_NAMES: [&str; 6] = ["openapi.yaml", "openapi.yml", "openapi.json", "swagger.yaml", "swagger.yml", "swagger.json"];
+
+#[derive(serde::Serialize)]
+pub struct SpecFile {
+    pub path: String,
+    pub name: String,
+    pub contents: String,
+    pub mtime_ms: u64,
+}
+
+fn spec_ext_ok(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| SPEC_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn mtime_ms(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Read a spec file. With `since_ms`, returns None when the file has not changed since then.
+pub fn read_spec(path: &Path, since_ms: Option<u64>) -> Result<Option<SpecFile>, String> {
+    if !spec_ext_ok(path) {
+        return Err("Only .json, .yaml and .yml files can be linked.".into());
+    }
+    let meta = fs::metadata(path).map_err(|_| "The file is no longer there.".to_string())?;
+    if !meta.is_file() {
+        return Err("That is not a file.".into());
+    }
+    let m = mtime_ms(path);
+    if since_ms == Some(m) {
+        return Ok(None);
+    }
+    let contents = read_limited(path, MAX_IMPORT_BYTES)?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(Some(SpecFile { path: path.display().to_string(), name, contents, mtime_ms: m }))
+}
+
+/// Look for a well-known spec file in a folder (and its docs/ and api/ folders). Returns its path.
+pub fn find_spec(dir: &Path) -> Option<String> {
+    for sub in ["", "docs", "api"] {
+        let base = if sub.is_empty() { dir.to_path_buf() } else { dir.join(sub) };
+        for n in SPEC_NAMES {
+            let p = base.join(n);
+            if p.is_file() && fs::metadata(&p).map(|m| m.len() <= MAX_IMPORT_BYTES).unwrap_or(false) {
+                return Some(p.display().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Ask for an API spec (OpenAPI json or yaml) and read it.
+#[tauri::command]
+pub async fn spec_pick(app: AppHandle) -> Result<Option<SpecFile>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose an OpenAPI file")
+        .add_filter("OpenAPI (json or yaml)", &SPEC_EXTS)
+        .blocking_pick_file();
+    let Some(path) = picked else { return Ok(None) };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    read_spec(&path, None)
+}
+
+/// Re-read a linked spec. None when it has not changed since `since_ms`.
+#[tauri::command]
+pub async fn spec_read(path: String, since_ms: Option<u64>) -> Result<Option<SpecFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || read_spec(Path::new(&path), since_ms))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Is there an OpenAPI file in this folder? Returns its path.
+#[tauri::command]
+pub async fn spec_find(dir: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || find_spec(Path::new(&dir))).await.ok().flatten()
+}
+
 /// Ask for a private key file and return only its path. The file is never read
 /// by Kiln: ssh opens it itself. Starts in ~/.ssh when that folder exists.
 #[tauri::command]
@@ -92,6 +180,24 @@ mod tests {
         fs::write(&bin, [0xff, 0xfe, 0x00]).unwrap();
         assert!(read_limited(&bin, 100).unwrap_err().contains("not a text file"));
         assert!(read_limited(&dir.join("missing.json"), 100).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spec_files_are_limited_to_json_and_yaml_and_found_by_name() {
+        let dir = std::env::temp_dir().join(format!("kiln-spec-test-{}", std::process::id()));
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        assert!(find_spec(&dir).is_none());
+        fs::write(dir.join("docs").join("openapi.yaml"), "openapi: 3.0.0").unwrap();
+        let found = find_spec(&dir).unwrap();
+        let got = read_spec(Path::new(&found), None).unwrap().unwrap();
+        assert_eq!(got.name, "openapi.yaml");
+        // Unchanged since last read: nothing returned.
+        assert!(read_spec(Path::new(&found), Some(got.mtime_ms)).unwrap().is_none());
+        let txt = dir.join("secrets.txt");
+        fs::write(&txt, "x").unwrap();
+        assert!(read_spec(&txt, None).is_err());
+        assert!(read_spec(&dir.join("docs"), None).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 }

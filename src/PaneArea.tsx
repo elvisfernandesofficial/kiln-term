@@ -34,6 +34,8 @@ interface Props {
   /** Line-art background of the workspace (panes may override it). */
   workspaceArt?: string;
   artOpacity: number;
+  /** A folder this workspace is working in (for finding an OpenAPI file). */
+  folder?: string;
   onPickArt: (paneId: string) => void;
   /** An API pane changed its saved data. */
   onApiChange: (paneId: string, api: ApiPane) => void;
@@ -46,7 +48,7 @@ const pct = (n: number) => `${n * 100}%`;
  * positioned terminals (keyed by pane id) so that splitting or closing a pane
  * never remounts, and therefore never restarts, the other shells.
  */
-export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu, startupTrusted, restored, startupOnRestore, onEditStartup, onRunStartup, workspaceArt, artOpacity, onPickArt, onApiChange }: Props) {
+export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu, startupTrusted, restored, startupOnRestore, onEditStartup, onRunStartup, workspaceArt, artOpacity, onPickArt, onApiChange, folder }: Props) {
   const accent = getTheme(themeId).ui.accent;
   const area = useRef<HTMLDivElement>(null);
   const layout = computeLayout(root);
@@ -127,7 +129,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
             )}
             {!l.api && artUrl && <div className="pane-art" aria-hidden="true" style={{ backgroundImage: artUrl, opacity: artOpacity }} />}
             {l.api ? (
-              <ApiView api={l.api} onChange={(api) => onApiChange(l.id, api)} onFocusPane={() => onFocusPane(l.id)} />
+              <ApiView api={l.api} onChange={(api) => onApiChange(l.id, api)} onFocusPane={() => onFocusPane(l.id)} folder={folder} />
             ) : (
             <TerminalView
               paneId={l.id}
