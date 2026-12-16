@@ -201,3 +201,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .ssh-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-left-color: var(--accent); background: var(--bg-3); font-size: 13px; }
 .ssh-actions { display: flex; gap: 6px; flex: none; }
 .ssh-form .row input { flex: 1; max-width: 62%; }
+
+/* Collapsible sidebar (icon rail) */
+.sidebar { transition: width .12s; }
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; padding-right: 6px; }
+.sidebar-collapse { padding: 2px 8px; border-radius: 4px; color: var(--dim); font-size: 14px; }
+.sidebar-collapse:hover { color: var(--fg); background: var(--bg-3); }
+.sidebar.collapsed { width: 52px; }
+.sidebar.collapsed .sidebar-head { justify-content: center; padding: 8px 0 4px; }
+.sidebar.collapsed .workspace-list { padding: 0 6px; }
+.sidebar.collapsed .workspace-item { justify-content: center; padding: 8px 0; }
+.sidebar.collapsed .new-workspace { margin: 8px 6px; padding: 6px 0; }
+.rail-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; }
+.rail-letter { width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; background: var(--bg); color: var(--fg); }
+.workspace-item[data-color] .rail-letter { color: var(--ws-color); border: 1px solid var(--ws-color); }
+.rail-flag { position: absolute; top: 0; right: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.rail-flag.blocked { background: #e0a03c; }
