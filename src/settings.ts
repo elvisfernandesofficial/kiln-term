@@ -34,6 +34,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "font.increase", title: "Increase font size", defaultKey: "Mod+=" },
   { id: "font.decrease", title: "Decrease font size", defaultKey: "Mod+-" },
   { id: "settings.open", title: "Settings", defaultKey: "Mod+," },
+  { id: "shortcuts.open", title: "Keyboard shortcuts" },
   { id: "help.open", title: "Help", defaultKey: "F1" },
   { id: "sidebar.toggle", title: "Show or hide sidebar", defaultKey: "Mod+Alt+B" },
   { id: "sidebar.collapse", title: "Collapse or expand sidebar to icons", defaultKey: "Mod+Shift+B" },
@@ -109,7 +110,8 @@ export function comboFromEvent(e: KeyboardEvent, mac = isMac()): string | null {
   const parts: string[] = [];
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod) parts.push("Mod");
-  if (mac ? e.ctrlKey : e.metaKey) parts.push("Ctrl");
+  // Physical Ctrl on macOS; the Windows/Super key elsewhere (named "Meta", never "Ctrl", so it cannot be mistaken for Mod).
+  if (mac ? e.ctrlKey : e.metaKey) parts.push(mac ? "Ctrl" : "Meta");
   if (e.altKey) parts.push("Alt");
   if (e.shiftKey) parts.push("Shift");
   let key = e.key;
@@ -132,22 +134,43 @@ export function actionForEvent(settings: Settings, e: KeyboardEvent, mac = isMac
   if (!combo) return null;
   for (const a of ACTIONS) {
     const bound = bindingFor(settings, a.id);
-    if (bound && normalizeCombo(bound) === combo) return a.id;
+    if (bound && normalizeCombo(bound, mac) === combo) return a.id;
   }
   return null;
 }
 
-export function normalizeCombo(combo: string): string {
+const MOD_ORDER = ["Mod", "Ctrl", "Meta", "Alt", "Shift"];
+
+/** Canonical form of a combo. Off macOS, "Ctrl" means the same key as "Mod", so it is folded into it. */
+export function normalizeCombo(combo: string, mac = isMac()): string {
   const parts = combo.split("+");
   const key = parts.pop() ?? "";
-  const mods = ["Mod", "Ctrl", "Alt", "Shift"].filter((m) => parts.includes(m));
+  const mapped = parts.map((p) => (!mac && p === "Ctrl" ? "Mod" : p));
+  const mods = MOD_ORDER.filter((m) => mapped.includes(m));
   return [...mods, key.length === 1 ? key.toUpperCase() : key].join("+");
 }
 
+const KEY_NAMES: Record<string, string> = {
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
+  Escape: "Esc",
+};
+
+/** How a combo is shown to people: "Ctrl+Shift+T" on Windows/Linux, "⇧⌘T" on macOS (Apple's order: ⌃ ⌥ ⇧ ⌘). */
 export function displayCombo(combo: string, mac = isMac()): string {
   if (!combo) return "unbound";
-  return combo
-    .split("+")
-    .map((p) => (p === "Mod" ? (mac ? "⌘" : "Ctrl") : p === "Alt" && mac ? "⌥" : p === "Shift" && mac ? "⇧" : p))
-    .join(mac ? "" : "+");
+  const parts = normalizeCombo(combo, mac).split("+");
+  const key = parts.pop() ?? "";
+  const keyText = KEY_NAMES[key] ?? key;
+  if (mac) {
+    const sym: Record<string, string> = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Mod: "⌘", Meta: "⌘" };
+    const order = ["Ctrl", "Alt", "Shift", "Mod", "Meta"];
+    return order.filter((m) => parts.includes(m)).map((m) => sym[m]).join("") + keyText;
+  }
+  const names: Record<string, string> = { Mod: "Ctrl", Meta: mac ? "Cmd" : "Win" };
+  return [...parts.map((p) => names[p] ?? p), keyText].join("+");
 }

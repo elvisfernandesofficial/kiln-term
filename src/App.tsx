@@ -15,6 +15,7 @@ import { IconPicker } from "./IconPicker";
 import { ArtPicker } from "./ArtPicker";
 import { reducer, uid, type AppState } from "./state";
 import { loadState, saveState } from "./storage";
+import { SettingsMenu } from "./SettingsMenu";
 import { ACTIONS, actionForEvent, bindingFor, displayCombo } from "./settings";
 import { applyUiTheme, getTheme, themes } from "./themes";
 import { getTerminal } from "./registry";
@@ -31,7 +32,7 @@ import { exportSnippets, mergeSnippets, parseSnippets, snippetRunInput, stringif
 import { UpdateBanner } from "./UpdateBanner";
 import { useUpdates } from "./useUpdates";
 
-type Overlay = "palette" | "history" | "settings" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | null;
+type Overlay = "palette" | "history" | "settings" | "shortcuts" | "menu" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 type ArtTarget = { kind: "workspace" | "pane"; id: string };
 
@@ -266,6 +267,7 @@ function Main({ initial }: { initial: AppState }) {
         case "font.increase": dispatch({ type: "settings/update", patch: { fontSize: s.settings.fontSize + 1 } }); break;
         case "font.decrease": dispatch({ type: "settings/update", patch: { fontSize: s.settings.fontSize - 1 } }); break;
         case "settings.open": setOverlay("settings"); break;
+        case "shortcuts.open": setOverlay("shortcuts"); break;
         case "help.open": setOverlay("help"); break;
         case "sidebar.collapse": dispatch({ type: "settings/update", patch: { sidebarCollapsed: !s.settings.sidebarCollapsed, sidebarVisible: true } }); break;
         case "sidebar.toggle": dispatch({ type: "settings/update", patch: { sidebarVisible: !s.settings.sidebarVisible } }); break;
@@ -407,7 +409,7 @@ function Main({ initial }: { initial: AppState }) {
     <div className="app">
       {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} onHelp={() => setOverlay("help")} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} onHelp={() => setOverlay("help")} onSettingsMenu={() => setOverlay("menu")} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
           <div className="startup-banner" role="alert">
             <span>⚠ This workspace has startup commands that are blocked. They will not run until you allow them.</span>
@@ -571,8 +573,17 @@ function Main({ initial }: { initial: AppState }) {
           />
         );
       })()}
-      {overlay === "settings" && (
+      {overlay === "menu" && (
+        <SettingsMenu
+          items={paletteItems}
+          onOpenSettings={() => setOverlay("settings")}
+          onOpenShortcuts={() => setOverlay("shortcuts")}
+          onClose={closeOverlay}
+        />
+      )}
+      {(overlay === "settings" || overlay === "shortcuts") && (
         <SettingsModal
+          initialTab={overlay === "shortcuts" ? "shortcuts" : "general"}
           settings={settings}
           shells={shells}
           onChange={(patch) => dispatch({ type: "settings/update", patch })}
