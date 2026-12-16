@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Workspace } from "./state";
 import { paneOfPty } from "./registry";
 import {
-  PAGE, REFRESH_MS, busySummary, depths, orderGroups, formatBytes, formatPct, paneLabel, percent,
+  PAGE, REFRESH_MS, busySummary, depths, gpuDetail, orderGroups, formatBytes, formatPct, paneLabel, percent,
   type KilnGroup, type ProcRow, type Snapshot, type SortKey,
 } from "./procs";
 
@@ -160,6 +160,14 @@ export function ProcessesPanel({ workspaces, onClose }: Props) {
               <div className="proc-summary">
                 <Meter label="CPU" value={snap.cpu} detail={`${formatPct(snap.cpu)} of ${snap.cpuCount} ${snap.cpuCount === 1 ? "core" : "cores"}`} />
                 <Meter label="Memory" value={ram} detail={`${formatBytes(snap.memUsed)} of ${formatBytes(snap.memTotal)}`} />
+                {snap.gpus.map((g, i) => (
+                  <Meter
+                    key={`gpu${i}`}
+                    label={`GPU ${g.name}`}
+                    value={g.usage ?? (g.memUsed != null && g.memTotal != null ? percent(g.memUsed, g.memTotal) : 0)}
+                    detail={gpuDetail(g)}
+                  />
+                ))}
                 {snap.disks.map((d) => (
                   <Meter
                     key={`${d.mount}${d.name}`}

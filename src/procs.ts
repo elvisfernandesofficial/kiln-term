@@ -22,6 +22,12 @@ export interface DiskRow {
   total: number;
   free: number;
 }
+export interface GpuRow {
+  name: string;
+  usage: number | null;
+  memUsed: number | null;
+  memTotal: number | null;
+}
 export interface Snapshot {
   cpu: number;
   cpuCount: number;
@@ -30,6 +36,7 @@ export interface Snapshot {
   swapUsed: number;
   swapTotal: number;
   disks: DiskRow[];
+  gpus: GpuRow[];
   kiln: KilnGroup[];
   others: ProcRow[];
   othersMatched: number;
@@ -55,6 +62,14 @@ export function formatBytes(n: number): string {
 export const formatPct = (n: number): string => `${n >= 10 ? Math.round(n) : n.toFixed(1)}%`;
 
 export const percent = (used: number, total: number): number => (total > 0 ? Math.min(100, Math.max(0, (used / total) * 100)) : 0);
+
+/** Text under a GPU bar, built from whatever the driver reports. */
+export function gpuDetail(g: GpuRow): string {
+  const parts: string[] = [];
+  if (g.usage != null) parts.push(`${formatPct(g.usage)} busy`);
+  if (g.memUsed != null && g.memTotal != null) parts.push(`${formatBytes(g.memUsed)} of ${formatBytes(g.memTotal)} video memory`);
+  return parts.join(" · ") || "no live numbers from the driver";
+}
 
 /** "Workspace › Tab › Pane 2" for a pane id, or null when the pane no longer exists. */
 export function paneLabel(workspaces: Workspace[], paneId: string): { workspace: string; tab: string; pane: string | null } | null {
