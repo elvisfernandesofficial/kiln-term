@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Action, Tab } from "./state";
 import { EditableText } from "./EditableText";
 import { colorHex } from "./colors";
@@ -44,22 +44,43 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
   ];
   const hasMenu = shells.length > 1 || sshProfiles.length > 0;
   // Pointer-based drag (not HTML5 drag and drop, which the Tauri webview swallows on Windows).
+  // The dragged tab follows the pointer; the others slide aside with a CSS transition.
   const barRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: string; x0: number; moved: boolean } | null>(null);
-  const [dragging, setDragging] = useState<{ id: string; over: number } | null>(null);
+  const drag = useRef<{ id: string; x0: number; moved: boolean; from: number; lefts: number[]; widths: number[]; scroll0: number } | null>(null);
+  const [dragging, setDragging] = useState<{ id: string; from: number; over: number; dx: number; w: number } | null>(null);
   const suppressClick = useRef(false);
+  const settle = useRef<{ id: string; left: number } | null>(null);
 
-  const overIndex = (x: number): number => {
-    const els = Array.from(barRef.current?.querySelectorAll<HTMLElement>(".tab") ?? []);
-    for (let i = 0; i < els.length; i++) {
-      const r = els[i].getBoundingClientRect();
-      if (x < r.left + r.width / 2) return i;
-    }
-    return Math.max(0, els.length - 1);
-  };
+  // After a drop the tab snaps to its new slot; animate it from where the pointer left it.
+  useLayoutEffect(() => {
+    const st = settle.current;
+    settle.current = null;
+    if (!st) return;
+    const el = barRef.current?.querySelector<HTMLElement>(`[data-tab-id="${st.id}"]`);
+    if (!el) return;
+    const delta = st.left - el.getBoundingClientRect().left;
+    if (!delta) return;
+    el.style.transition = "none";
+    el.style.transform = `translateX(${delta}px)`;
+    el.getBoundingClientRect();
+    el.style.transition = "transform 150ms ease";
+    el.style.transform = "";
+    setTimeout(() => (el.style.transition = ""), 170);
+  }, [tabs]);
+
   const onPointerDown = (e: React.PointerEvent, id: string) => {
     if (e.button !== 0 || renaming === id || (e.target as HTMLElement).closest(".tab-close")) return;
-    drag.current = { id, x0: e.clientX, moved: false };
+    const els = Array.from(barRef.current?.querySelectorAll<HTMLElement>(".tab") ?? []);
+    drag.current = {
+      id, x0: e.clientX, moved: false, from: tabs.findIndex((t) => t.id === id),
+      lefts: els.map((el) => el.offsetLeft), widths: els.map((el) => el.offsetWidth), scroll0: barRef.current?.scrollLeft ?? 0,
+    };
+  };
+  const slotFor = (d: NonNullable<typeof drag.current>, dx: number): number => {
+    const centre = d.lefts[d.from] + dx + d.widths[d.from] / 2;
+    let over = 0;
+    d.lefts.forEach((l, i) => { if (i !== d.from && l + d.widths[i] / 2 < centre) over++; });
+    return over;
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
@@ -69,32 +90,47 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
       d.moved = true;
       barRef.current?.setPointerCapture(e.pointerId);
     }
-    setDragging({ id: d.id, over: overIndex(e.clientX) });
+    const last = d.lefts.length - 1;
+    const dx = Math.max(-d.lefts[d.from], Math.min(d.lefts[last] + d.widths[last] - d.lefts[d.from] - d.widths[d.from], e.clientX - d.x0));
+    setDragging({ id: d.id, from: d.from, over: slotFor(d, dx), dx, w: d.widths[d.from] });
   };
-  const endDrag = (e: React.PointerEvent, commit: boolean) => {
+  const endDrag = (commit: boolean) => {
     const d = drag.current;
     drag.current = null;
+    const cur = dragging;
+    setDragging(null);
     if (!d?.moved) return;
     suppressClick.current = true;
     setTimeout(() => (suppressClick.current = false), 0);
-    barRef.current?.releasePointerCapture?.(e.pointerId);
-    setDragging(null);
-    const from = tabs.findIndex((t) => t.id === d.id);
-    const to = overIndex(e.clientX);
-    if (commit && from >= 0 && to !== from) dispatch({ type: "tab/reorder", from, to });
+    if (!commit || !cur) return;
+    const el = barRef.current?.querySelector<HTMLElement>(`[data-tab-id="${d.id}"]`);
+    if (el && cur.over !== cur.from) {
+      settle.current = { id: d.id, left: el.getBoundingClientRect().left };
+      dispatch({ type: "tab/reorder", from: cur.from, to: cur.over });
+    }
+  };
+
+  const dragStyle = (id: string, i: number): React.CSSProperties => {
+    if (!dragging) return {};
+    if (id === dragging.id) return { transform: `translateX(${dragging.dx}px)`, transition: "none", zIndex: 2, position: "relative" };
+    const { from, over, w } = dragging;
+    if (from < over && i > from && i <= over) return { transform: `translateX(${-w}px)` };
+    if (from > over && i >= over && i < from) return { transform: `translateX(${w}px)` };
+    return {};
   };
 
   return (
-    <div className="tabbar" ref={barRef} onPointerMove={onPointerMove} onPointerUp={(e) => endDrag(e, true)} onPointerCancel={(e) => endDrag(e, false)}>
+    <div className="tabbar" ref={barRef} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}>
       {tabs.map((t, i) => (
         <div
           key={t.id}
-          className={`tab${t.id === activeId ? " active" : ""}${dragging?.id === t.id ? " dragging" : ""}${dragging && dragging.id !== t.id && dragging.over === i ? (tabs.findIndex((x) => x.id === dragging.id) < i ? " drop-after" : " drop-before") : ""}`}
+          className={`tab${t.id === activeId ? " active" : ""}${dragging?.id === t.id ? " dragging" : ""}${dragging ? " in-drag" : ""}`}
+          data-tab-id={t.id}
           onPointerDown={(e) => onPointerDown(e, t.id)}
           onClick={() => !suppressClick.current && dispatch({ type: "tab/select", id: t.id })}
           onDoubleClick={() => setRenaming(t.id)}
           onAuxClick={(e) => e.button === 1 && dispatch({ type: "tab/close", id: t.id })}
-          style={t.color ? ({ "--tab-color": colorHex(t.color) } as React.CSSProperties) : undefined}
+          style={{ ...(t.color ? ({ "--tab-color": colorHex(t.color) } as React.CSSProperties) : {}), ...dragStyle(t.id, i) }}
           data-color={t.color}
           title={[shellName(shells, findLeaf(t.root, t.focusedPane)?.shell), t.cwd].filter(Boolean).join(" · ") || undefined}
           onContextMenu={(e) =>
