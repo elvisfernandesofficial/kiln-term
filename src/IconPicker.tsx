@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { EMOJI, ICONS, ICON_IDS, Icon, sanitizeIcon } from "./icons";
+import { EMOJI, ICONS, Icon, sanitizeIcon, searchIcons } from "./icons";
 
 interface Props {
   title: string;
@@ -11,6 +11,8 @@ interface Props {
 /** Dialog for choosing a built-in icon or an emoji. Picking applies it and closes. */
 export function IconPicker({ title, current, onPick, onClose }: Props) {
   const [text, setText] = useState("");
+  const [query, setQuery] = useState("");
+  const groups = searchIcons(query);
   const parsed = sanitizeIcon(text);
   const pick = (i?: string) => { onPick(i); onClose(); };
 
@@ -30,14 +32,20 @@ export function IconPicker({ title, current, onPick, onClose }: Props) {
           <button onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="modal-body">
-          <h3>Icons</h3>
-          <div className="icon-grid">
-            {ICON_IDS.map((id) => (
-              <button key={id} className={`icon-cell${current === id ? " on" : ""}`} title={ICONS[id].name} aria-label={ICONS[id].name} onClick={() => pick(id)}>
-                <Icon id={id} size={18} />
-              </button>
-            ))}
-          </div>
+          <input className="icon-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search icons (e.g. api, database, cdn, art)" aria-label="Search icons" autoFocus />
+          {groups.length === 0 && <p className="icon-empty">No icons match.</p>}
+          {groups.map((g) => (
+            <section key={g.cat} data-cat={g.cat}>
+              <h3>{g.cat}</h3>
+              <div className="icon-grid">
+                {g.ids.map((id) => (
+                  <button key={id} className={`icon-cell${current === id ? " on" : ""}`} title={ICONS[id].name} aria-label={ICONS[id].name} onClick={() => pick(id)}>
+                    <Icon id={id} size={18} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
           <h3>Emoji</h3>
           <div className="icon-grid">
             {EMOJI.map((e) => (
