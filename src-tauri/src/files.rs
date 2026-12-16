@@ -62,6 +62,20 @@ pub async fn file_import(app: AppHandle, title: Option<String>) -> Result<Option
     Ok(Some(PickedFile { path: path.display().to_string(), name, contents }))
 }
 
+/// Ask for a private key file and return only its path. The file is never read
+/// by Kiln: ssh opens it itself. Starts in ~/.ssh when that folder exists.
+#[tauri::command]
+pub async fn pick_key_file(app: AppHandle) -> Result<Option<String>, String> {
+    let mut dialog = app.dialog().file().set_title("Choose your private key file");
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).ok();
+    if let Some(dir) = home.map(|h| Path::new(&h).join(".ssh")).filter(|d| d.is_dir()) {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(path) = dialog.blocking_pick_file() else { return Ok(None) };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
