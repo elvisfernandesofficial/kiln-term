@@ -1,7 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { activeEnv, readSecret, runRequest } from "./apiSend";
 import { RunIcon } from "./ApiEditor";
 import { ApiAuthDialog } from "./ApiAuthDialog";
+import { ApiImportDialog, type SpecFile } from "./ApiImportDialog";
+import { importText, mergeImport, syncSpec, type Imported } from "./apiImport";
 import { saveSecret } from "./ApiSecretInput";
 import { ApiEditor } from "./ApiEditor";
 import { ApiEnvDialog } from "./ApiEnvDialog";
@@ -15,6 +18,8 @@ interface Props {
   api: ApiPane;
   onChange: (api: ApiPane) => void;
   onFocusPane: () => void;
+  /** A folder this workspace is working in, used to look for an OpenAPI file. */
+  folder?: string;
 }
 
 const NARROW = 940;
@@ -34,7 +39,7 @@ function pathOf(url: string): string {
  * endpoint is edited in the middle, and the results pile up as cards on the right. A one-line
  * bar at the bottom sends quick requests. Everything is saved with the workspace.
  */
-export function ApiView({ api, onChange, onFocusPane }: Props) {
+export function ApiView({ api, onChange, onFocusPane, folder }: Props) {
   const apiRef = useRef(api);
   apiRef.current = api;
   const commit = useCallback(
@@ -60,6 +65,9 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
   const [search, setSearch] = useState("");
   const [envOpen, setEnvOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [found, setFound] = useState<string | null>(null);
+  const [specErr, setSpecErr] = useState("");
   const [running, setRunning] = useState(0);
   const [toast, setToast] = useState("");
 
@@ -120,6 +128,62 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
     },
     [addCard],
   );
+
+  // ----- linked OpenAPI file: read-only, followed while it changes -----
+  const applySpec = useCallback(
+    (f: SpecFile) => {
+      const r = importText(f.contents);
+      if (!r.ok || r.data.kind !== "openapi") {
+        setSpecErr(r.ok ? "That file is not an OpenAPI file." : r.error);
+        return;
+      }
+      setSpecErr("");
+      commit((a) => ({ ...syncSpec(a, r.data), spec: { path: f.path, name: f.name, mtime: f.mtime_ms } }));
+    },
+    [commit],
+  );
+  const specPath = api.spec?.path;
+  useEffect(() => {
+    if (!specPath) return;
+    let stop = false;
+    const check = async (force: boolean) => {
+      try {
+        const f = await invoke<SpecFile | null>("spec_read", { path: specPath, sinceMs: force ? null : apiRef.current.spec?.mtime ?? null });
+        if (!stop && f) applySpec(f);
+        else if (!stop) setSpecErr("");
+      } catch (e) {
+        if (!stop) setSpecErr(String(e));
+      }
+    };
+    void check(false);
+    const t = window.setInterval(() => void check(false), 4000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [specPath, applySpec]);
+
+  // Offer an OpenAPI file found in the workspace folder.
+  useEffect(() => {
+    if (specPath || !folder) return setFound(null);
+    let stop = false;
+    invoke<string | null>("spec_find", { dir: folder })
+      .then((p) => { if (!stop) setFound(p && p !== apiRef.current.skip ? p : null); })
+      .catch(() => undefined);
+    return () => { stop = true; };
+  }, [folder, specPath]);
+  const loadFound = async () => {
+    if (!found) return;
+    try {
+      const f = await invoke<SpecFile | null>("spec_read", { path: found, sinceMs: null });
+      if (f) applySpec(f);
+      setFound(null);
+    } catch (e) {
+      setSpecErr(String(e));
+    }
+  };
+  const importOnce = (imp: Imported) => commit((a) => ({ ...mergeImport(a, imp), selected: a.selected ?? imp.endpoints[0]?.id }));
+  const linkSpec = (imp: Imported, f: SpecFile) => commit((a) => ({ ...syncSpec(a, imp), spec: { path: f.path, name: f.name, mtime: f.mtime_ms } }));
 
   const select = (id: string) => {
     commit((a) => ({ ...a, selected: id }));
@@ -192,6 +256,23 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
 
   return (
     <div className={`api${narrow ? " api-narrow" : ""}${tiny ? " api-tiny" : ""}`} ref={root} onPointerDownCapture={onFocusPane}>
+      {api.spec && (
+        <div className="api-strip">
+          <span>Linked to <b>{api.spec.name}</b> <span className="api-dim">(read-only, follows the file)</span></span>
+          {specErr && <span className="bad">{specErr}</span>}
+          <span className="api-sp" />
+          <button className="api-btn" onClick={() => void invoke<SpecFile | null>("spec_read", { path: api.spec?.path, sinceMs: null }).then((f) => f && applySpec(f)).catch((e) => setSpecErr(String(e)))}>Refresh</button>
+          <button className="api-btn" title="Keep the endpoints, stop following the file" onClick={() => commit(({ spec: _s, ...a }) => ({ ...a, skip: api.spec?.path, endpoints: a.endpoints.map(({ from: _f, ...e }) => e) }))}>Unlink</button>
+        </div>
+      )}
+      {!api.spec && found && (
+        <div className="api-strip">
+          <span>Found <b>{found.split(/[\\/]/).pop()}</b> in this workspace. Load it?</span>
+          <span className="api-sp" />
+          <button className="api-btn primary" onClick={() => void loadFound()}>Load it</button>
+          <button className="api-btn" onClick={() => { commit((a) => ({ ...a, skip: found })); setFound(null); }}>No thanks</button>
+        </div>
+      )}
       <div className="api-chips">
         <span className="api-dim">talking to</span>
         <select className="api-chip" value={env.id} aria-label="Environment" onChange={(e) => commit((a) => ({ ...a, env: e.target.value }))}>
@@ -203,6 +284,7 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
           {api.identities.map((i) => <option key={i.id} value={i.id}>{i.name || "unnamed"}</option>)}
         </select>
         <button className="api-btn" onClick={() => setAuthOpen(true)}>Auth…</button>
+        <button className="api-btn" onClick={() => setImportOpen(true)}>Import…</button>
         <span className="api-sp" />
         {narrow && (
           <div className="api-switch" role="tablist">
@@ -263,6 +345,7 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
                 <b>API client</b>
                 <span>Pick an endpoint on the left, or type a request below, for example <code>GET /users</code> or a pasted <code>curl</code> command.</span>
                 <button className="api-btn primary" onClick={() => addEndpoint()}>+ New endpoint</button>
+                <button className="api-btn" onClick={() => setImportOpen(true)}>Import from OpenAPI, Postman or curl…</button>
               </div>
             )}
           </div>
@@ -307,6 +390,7 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
           </div>
         )}
       </div>
+      {importOpen && <ApiImportDialog onImport={importOnce} onLink={linkSpec} onClose={() => setImportOpen(false)} />}
       <div className="api-bar">
         <div className="api-in">
           <span className="api-dim">➤</span>

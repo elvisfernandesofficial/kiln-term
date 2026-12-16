@@ -481,3 +481,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .api-lock.on { opacity: 1; filter: none; border-color: var(--accent); }
 .api-spin { width: 14px; height: 14px; border: 2px solid #fff6; border-top-color: #fff; border-radius: 50%; animation: api-spin .7s linear infinite; }
 @keyframes api-spin { to { transform: rotate(360deg); } }
+.api-strip { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 12.5px; background: var(--bg-elev, rgba(255,255,255,.04)); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.api-spec-docs { margin: 0 0 8px; padding: 8px 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; font: inherit; font-size: 12.5px; border: 1px solid var(--border); border-radius: 8px; opacity: .9; }
+.api-import-text { width: 100%; min-height: 140px; font-family: var(--mono, monospace); font-size: 12px; box-sizing: border-box; }
+.api-import-sum { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }

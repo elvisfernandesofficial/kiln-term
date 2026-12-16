@@ -13,7 +13,7 @@ import { targetOf, type SshProfile } from "./ssh";
 import { SettingsModal } from "./SettingsModal";
 import { IconPicker } from "./IconPicker";
 import { ArtPicker } from "./ArtPicker";
-import { reducer, uid, type AppState } from "./state";
+import { reducer, uid, type AppState, type Workspace } from "./state";
 import { loadState, saveState } from "./storage";
 import { SettingsMenu } from "./SettingsMenu";
 import { ProcessesPanel } from "./ProcessesPanel";
@@ -38,6 +38,12 @@ type CloseMode = "close" | "delete" | "deleteSaved";
 type Overlay = "palette" | "history" | "settings" | "shortcuts" | "menu" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | "closews" | "processes" | "saved" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 type ArtTarget = { kind: "workspace" | "pane"; id: string };
+
+/** Any folder a terminal in this workspace is working in (local terminals only). */
+function workspaceFolder(w: Workspace): string | undefined {
+  for (const t of w.tabs) for (const l of leaves(t.root)) if (l.cwd && !l.api && !l.ssh) return l.cwd;
+  return undefined;
+}
 
 export default function App() {
   const [initial, setInitial] = useState<AppState | null>(null);
@@ -528,6 +534,7 @@ function Main({ initial }: { initial: AppState }) {
                       onEditStartup={editStartup}
                       onRunStartup={runStartupNow}
                       workspaceArt={w.art}
+                      folder={workspaceFolder(w)}
                       artOpacity={settings.artOpacity}
                       onPickArt={(id) => pickArt({ kind: "pane", id })}
                       onApiChange={(id, api) => dispatch({ type: "pane/api", id, api })}
