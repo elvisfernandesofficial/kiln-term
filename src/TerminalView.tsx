@@ -8,7 +8,7 @@ import { describe as describeTarget, type SshTarget } from "./ssh";
 import { PtySession } from "./session";
 import { SearchAddon } from "@xterm/addon-search";
 import { getTheme } from "./themes";
-import { registerTerminal, unregisterTerminal } from "./registry";
+import { registerPty, registerTerminal, unregisterPty, unregisterTerminal } from "./registry";
 import { parseOsc7, parseOsc9 } from "./osc7";
 import { CwdTracker } from "./cwd";
 import { debugLog } from "./log";
@@ -169,6 +169,7 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
         onReady: (h) => {
           debugLog(`pane ${paneId} spawned pty=${h.id}`);
           registerTerminal(paneId, { term, search, write: (d) => pty.write(d), ptyId: () => pty.id });
+          registerPty(paneId, h.id);
         },
         onKill: (id, why) => debugLog(`pane ${paneId} kill pty=${id} (${why})`),
         onError: (e) => {
@@ -211,6 +212,7 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
       resize.dispose();
       clearTimeout(watchdog);
       unregisterTerminal(paneId);
+      unregisterPty(paneId);
       pty.dispose();
       term.dispose();
       termRef.current = null;

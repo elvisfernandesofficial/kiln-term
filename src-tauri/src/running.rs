@@ -58,7 +58,7 @@ pub fn descendants(table: &[Row], root: u32) -> Vec<Proc> {
 
 pub fn snapshot() -> Vec<Row> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let mut sys = System::new();
+    let Ok(mut sys) = System::new() else { return Vec::new() };
     sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,

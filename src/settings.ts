@@ -35,6 +35,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "history.open", title: "Search command history", defaultKey: "Mod+Shift+H" },
   { id: "font.increase", title: "Increase font size", defaultKey: "Mod+=" },
   { id: "font.decrease", title: "Decrease font size", defaultKey: "Mod+-" },
+  { id: "processes.open", title: "Running processes", defaultKey: "Mod+Shift+M" },
   { id: "settings.open", title: "Settings", defaultKey: "Mod+," },
   { id: "shortcuts.open", title: "Keyboard shortcuts" },
   { id: "help.open", title: "Help", defaultKey: "F1" },

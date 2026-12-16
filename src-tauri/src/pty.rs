@@ -17,6 +17,21 @@ pub struct PtySession {
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
     child: Mutex<Box<dyn Child + Send + Sync>>,
+    /// The shell's process id, for the processes panel.
+    pid: Option<u32>,
+}
+
+impl PtyState {
+    /// (terminal id, shell pid) of every live terminal.
+    pub fn roots(&self) -> Vec<(String, u32)> {
+        self.sessions.lock().unwrap().iter().filter_map(|(id, s)| s.pid.map(|p| (id.clone(), p))).collect()
+    }
+
+    /// Same, limited to the given terminal ids.
+    pub fn roots_for(&self, ids: &[String]) -> Vec<(String, u32)> {
+        let map = self.sessions.lock().unwrap();
+        ids.iter().filter_map(|id| map.get(id).and_then(|s| s.pid).map(|p| (id.clone(), p))).collect()
+    }
 }
 
 #[derive(Default)]
@@ -120,7 +135,9 @@ pub fn pty_spawn(
 
     let id = uuid::Uuid::new_v4().to_string();
     crate::log::write(&format!("spawned id={id}"));
+    let pid = child.process_id();
     let session = Arc::new(PtySession {
+        pid,
         master: Mutex::new(pair.master),
         writer: Mutex::new(writer),
         child: Mutex::new(child),

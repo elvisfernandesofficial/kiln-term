@@ -213,6 +213,15 @@ export const HELP_TOPICS: HelpTopic[] = [
     actions: [{ command: "ws.export" }, { command: "ws.exportAll" }, { command: "ws.import" }],
   },
   {
+    id: "processes",
+    title: "See what is running (processes, CPU, memory, disk)",
+    keywords: "task manager monitor process cpu ram memory disk usage storage space stop kill end busy slow running programs performance htop top",
+    body:
+      "The processes window shows what is running on your computer right now, with total CPU, memory and disk space at the top. The programs that Kiln started come first, grouped by workspace, tab and pane: each terminal's shell and everything it launched, such as a dev server. Below them are the other programs on the computer, which you can search and sort by CPU or memory.\n\nYou can stop a program that Kiln started. Kiln asks you to confirm first, and it never offers to stop anything it did not start. Everything is read on your computer and nothing is sent anywhere. It only refreshes while the window is open.",
+    shortcuts: ["processes.open"],
+    actions: [{ command: "processes.open" }],
+  },
+  {
     id: "keys",
     title: "Change keyboard shortcuts",
     keywords: "keybinding hotkey rebind remap custom keys shortcut change reset unbind",
