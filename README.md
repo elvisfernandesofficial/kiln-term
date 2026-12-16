@@ -4,6 +4,8 @@
 
 A workspace-first desktop terminal built with Tauri, xterm.js and a Rust pty backend.
 
+![Kiln demo: workspaces, split panes, line-art backgrounds and themes](docs/demo.gif)
+
 Status: early development (pre-beta). Roadmap and task board: see the [open issues](https://github.com/elvisfernandesofficial/kiln-term/issues) and [milestones](https://github.com/elvisfernandesofficial/kiln-term/milestones).
 
 ## Install
