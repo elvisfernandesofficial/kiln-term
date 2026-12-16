@@ -2,6 +2,8 @@ import { useRef } from "react";
 import type { MenuItem } from "./ContextMenu";
 import { computeLayout, leaves, type DividerLayout, type PaneNode } from "./panes";
 import { TerminalView } from "./TerminalView";
+import { ApiView } from "./ApiView";
+import type { ApiPane } from "./api";
 import { startupSummary } from "./startup";
 import { artCssUrl, effectiveArt } from "./art";
 import { getTheme } from "./themes";
@@ -33,6 +35,8 @@ interface Props {
   workspaceArt?: string;
   artOpacity: number;
   onPickArt: (paneId: string) => void;
+  /** An API pane changed its saved data. */
+  onApiChange: (paneId: string, api: ApiPane) => void;
 }
 
 const pct = (n: number) => `${n * 100}%`;
@@ -42,7 +46,7 @@ const pct = (n: number) => `${n * 100}%`;
  * positioned terminals (keyed by pane id) so that splitting or closing a pane
  * never remounts, and therefore never restarts, the other shells.
  */
-export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu, startupTrusted, restored, startupOnRestore, onEditStartup, onRunStartup, workspaceArt, artOpacity, onPickArt }: Props) {
+export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu, startupTrusted, restored, startupOnRestore, onEditStartup, onRunStartup, workspaceArt, artOpacity, onPickArt, onApiChange }: Props) {
   const accent = getTheme(themeId).ui.accent;
   const area = useRef<HTMLDivElement>(null);
   const layout = computeLayout(root);
@@ -82,18 +86,27 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
             key={l.id}
             className={`pane${multi && l.id === focusedPane ? " pane-focused" : ""}`}
             style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) }}
-            onContextMenu={(e) =>
+            onContextMenu={(e) => {
+              // Right-click inside the API client's own fields keeps the system menu (copy, paste).
+              if (l.api) {
+                const t = e.target as HTMLElement;
+                if (t.closest("input, textarea, pre")) return;
+              }
               openMenu(e, [
                 { kind: "item", label: "Split right", run: () => onSplit(l.id, "row") },
                 { kind: "item", label: "Split down", run: () => onSplit(l.id, "column") },
                 { kind: "separator" },
-                { kind: "item", label: "Background…", run: () => onPickArt(l.id) },
-                { kind: "item", label: l.startup ? "Edit startup command…" : "Set startup command…", run: () => onEditStartup(l.id) },
-                ...(l.startup ? [{ kind: "item", label: "Run startup command now", disabled: !startupTrusted, run: () => onRunStartup(l.id) } as MenuItem] : []),
-                { kind: "separator" },
+                ...(l.api
+                  ? []
+                  : [
+                      { kind: "item", label: "Background…", run: () => onPickArt(l.id) } as MenuItem,
+                      { kind: "item", label: l.startup ? "Edit startup command…" : "Set startup command…", run: () => onEditStartup(l.id) } as MenuItem,
+                      ...(l.startup ? [{ kind: "item", label: "Run startup command now", disabled: !startupTrusted, run: () => onRunStartup(l.id) } as MenuItem] : []),
+                      { kind: "separator" } as MenuItem,
+                    ]),
                 { kind: "item", label: "Close pane", danger: true, disabled: !multi, run: () => onClosePane(l.id) },
-              ])
-            }
+              ]);
+            }}
           >
             {multi && (
               <div className="pane-actions">
@@ -102,7 +115,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
                 <button className="pane-btn pane-btn-close" title="Close pane (Ctrl+Shift+X)" aria-label="Close pane" onClick={() => onClosePane(l.id)}>×</button>
               </div>
             )}
-            {l.startup && (
+            {!l.api && l.startup && (
               <button
                 className={`pane-startup${startupTrusted ? "" : " blocked"}`}
                 title={`${startupTrusted ? "Startup command" : "Startup command (blocked, not allowed yet)"}: ${startupSummary(l.startup)}\nClick to edit`}
@@ -112,7 +125,10 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
                 {startupTrusted ? "⚡" : "⚠"}
               </button>
             )}
-            {artUrl && <div className="pane-art" aria-hidden="true" style={{ backgroundImage: artUrl, opacity: artOpacity }} />}
+            {!l.api && artUrl && <div className="pane-art" aria-hidden="true" style={{ backgroundImage: artUrl, opacity: artOpacity }} />}
+            {l.api ? (
+              <ApiView api={l.api} onChange={(api) => onApiChange(l.id, api)} onFocusPane={() => onFocusPane(l.id)} />
+            ) : (
             <TerminalView
               paneId={l.id}
               themeId={themeId}
@@ -131,6 +147,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
               onFocusPane={() => onFocusPane(l.id)}
               onCwd={(cwd) => onCwd(l.id, cwd)}
             />
+            )}
           </div>
         );
       })}

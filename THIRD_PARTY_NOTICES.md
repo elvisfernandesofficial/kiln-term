@@ -71,3 +71,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## HTTP client (`reqwest`)
+
+The API tab sends its requests with [reqwest](https://github.com/seanmonstar/reqwest) (MIT or Apache-2.0, at your option), using the operating system's trusted certificates. It was already part of Kiln through the updater; the API tab now uses it directly. Nothing is sent anywhere except the requests you run.

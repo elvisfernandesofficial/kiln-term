@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { initialState, reducer, sanitize, type AppState } from "./state";
 import { leaves } from "./panes";
+import { newEndpoint, type ApiPane } from "./api";
+
+const last = <T,>(a: T[]): T => a[a.length - 1];
 
 describe("workspaces", () => {
   it("creates, renames, duplicates and deletes", () => {
@@ -459,5 +462,50 @@ describe("closing and saved workspaces", () => {
     const bad = JSON.parse(JSON.stringify(s));
     bad.closed.push(bad.workspaces[0], { nope: 1 });
     expect(sanitize(bad)!.closed).toHaveLength(1);
+  });
+});
+
+describe("API tabs", () => {
+  it("adds an API tab whose pane has no shell", () => {
+    const s = reducer(initialState(), { type: "tab/addApi" });
+    const ws = s.workspaces[0];
+    const tab = last(ws.tabs);
+    expect(ws.activeTabId).toBe(tab.id);
+    expect(tab.title).toBe("API");
+    expect(tab.root.kind === "leaf" && tab.root.api?.envs.length).toBe(1);
+    const second = reducer(s, { type: "tab/addApi" });
+    expect(last(second.workspaces[0].tabs).title).toBe("API 2");
+  });
+
+  it("saves an API pane's changes, and ignores them for a terminal pane", () => {
+    const s = reducer(initialState(), { type: "tab/addApi" });
+    const tab = last(s.workspaces[0].tabs);
+    const leaf = tab.root as { id: string; api: ApiPane };
+    const ep = newEndpoint({ name: "List" });
+    const next = reducer(s, { type: "pane/api", id: leaf.id, api: { ...leaf.api, endpoints: [ep] } });
+    const saved = last(next.workspaces[0].tabs).root as { api: ApiPane };
+    expect(saved.api.endpoints.map((e) => e.name)).toEqual(["List"]);
+    const term = s.workspaces[0].tabs[0].root as { id: string };
+    expect(reducer(s, { type: "pane/api", id: term.id, api: leaf.api })).toBe(s);
+  });
+
+  it("splitting an API pane opens a terminal beside it", () => {
+    const s = reducer(reducer(initialState(), { type: "tab/addApi" }), { type: "pane/split", dir: "row" });
+    const ls = leaves(last(s.workspaces[0].tabs).root);
+    expect(ls).toHaveLength(2);
+    expect(ls[0].api).toBeDefined();
+    expect(ls[1].api).toBeUndefined();
+  });
+
+  it("survives a save and load, and old saves without it still load", () => {
+    let s = reducer(initialState(), { type: "tab/addApi" });
+    const leaf = last(s.workspaces[0].tabs).root as { id: string; api: ApiPane };
+    s = reducer(s, { type: "pane/api", id: leaf.id, api: { ...leaf.api, endpoints: [newEndpoint({ name: "Keep me" })] } });
+    const back = sanitize(JSON.parse(JSON.stringify(s)))!;
+    const root = last(back.workspaces[0].tabs).root as { api?: ApiPane };
+    expect(root.api?.endpoints[0].name).toBe("Keep me");
+    // A save from before the API tab existed has plain terminal leaves.
+    const old = sanitize({ version: 1, workspaces: [{ id: "w", name: "W", tabs: [{ id: "t", title: "T", root: { kind: "leaf", id: "p", cwd: "/tmp" }, focusedPane: "p" }], activeTabId: "t" }], activeWorkspaceId: "w" })!;
+    expect((old.workspaces[0].tabs[0].root as { api?: unknown }).api).toBeUndefined();
   });
 });

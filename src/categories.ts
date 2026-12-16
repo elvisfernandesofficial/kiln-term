@@ -52,6 +52,7 @@ const EXACT: Record<string, Category> = {
   "startup.run": "Startup commands",
   "startup.review": "Startup commands",
   "tab.duplicate": "Tabs",
+  "tab.newApi": "Tabs",
   "tab.closeOthers": "Tabs",
   "ws.duplicate": "Workspaces",
 };

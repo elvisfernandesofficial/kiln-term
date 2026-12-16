@@ -18,6 +18,7 @@ interface Props {
   shells: ShellInfo[];
   sshProfiles: SshProfile[];
   onConnectSsh: (p: SshProfile) => void;
+  onNewApi: () => void;
   onManageSsh: () => void;
   /** The workspace's startup commands are blocked. */
   startupBlocked: boolean;
@@ -27,7 +28,7 @@ interface Props {
   onSettingsMenu: () => void;
 }
 
-export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, sshProfiles, onConnectSsh, onManageSsh, startupBlocked, onEditStartup, pickIcon, onHelp, onSettingsMenu }: Props) {
+export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMenu, shells, sshProfiles, onConnectSsh, onNewApi, onManageSsh, startupBlocked, onEditStartup, pickIcon, onHelp, onSettingsMenu }: Props) {
   const newWith = (cwd?: string): MenuItem[] => [
     ...(shells.length < 2
       ? []
@@ -42,9 +43,10 @@ export function TabBar({ tabs, activeId, dispatch, renaming, setRenaming, openMe
           { kind: "label", text: "SSH" } as MenuItem,
           ...sshProfiles.map((p): MenuItem => ({ kind: "item", label: p.name, run: () => onConnectSsh(p) })),
         ]),
-    ...(shells.length < 2 && sshProfiles.length === 0 ? [] : [{ kind: "separator" } as MenuItem, { kind: "item", label: "SSH profiles…", run: onManageSsh } as MenuItem]),
+    ...(shells.length < 2 && sshProfiles.length === 0 ? [] : [{ kind: "separator" } as MenuItem, { kind: "item", label: "SSH profiles…", run: onManageSsh } as MenuItem, { kind: "separator" } as MenuItem]),
+    { kind: "item", label: "New API client tab", run: onNewApi },
   ];
-  const hasMenu = shells.length > 1 || sshProfiles.length > 0;
+  const hasMenu = true;
   // Pointer-based drag (not HTML5 drag and drop, which the Tauri webview swallows on Windows).
   // The dragged tab follows the pointer; the others slide aside with a CSS transition.
   const barRef = useRef<HTMLDivElement>(null);

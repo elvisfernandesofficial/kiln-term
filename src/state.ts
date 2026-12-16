@@ -7,6 +7,7 @@ import {
   type FocusDir, type Leaf, type PaneNode, type SplitDir,
 } from "./panes";
 import { cleanStartup } from "./startup";
+import { newApiPane, sanitizeApi, type ApiPane } from "./api";
 import type { SshTarget } from "./ssh";
 import { defaultSettings, sanitizeSettings, type Settings } from "./settings";
 import { sanitizeSnippets, type Snippet } from "./snippets";
@@ -79,6 +80,10 @@ export type Action =
   | { type: "workspace/clearStartup"; id: string }
   | { type: "pane/startup"; id: string; startup?: string }
   | { type: "tab/add"; cwd?: string; shell?: string; ssh?: SshTarget; title?: string }
+  /** Open a new API client tab. */
+  | { type: "tab/addApi" }
+  /** Replace the API pane's saved data (endpoints, environments, results). */
+  | { type: "pane/api"; id: string; api: ApiPane }
   | { type: "tab/close"; id: string }
   | { type: "tab/select"; id: string }
   | { type: "tab/rename"; id: string; title: string }
@@ -104,6 +109,11 @@ export const uid = (): string =>
 export function newTab(title = "Terminal", cwd?: string, shell?: string, ssh?: SshTarget): Tab {
   const leaf: Leaf = { kind: "leaf", id: uid(), cwd, shell, ssh };
   return { id: uid(), title, cwd, root: leaf, focusedPane: leaf.id };
+}
+
+export function newApiTab(title = "API"): Tab {
+  const leaf: Leaf = { kind: "leaf", id: uid(), api: newApiPane() };
+  return { id: uid(), title, root: leaf, focusedPane: leaf.id, icon: "api" };
 }
 
 function cloneTab(t: Tab): Tab {
@@ -402,6 +412,18 @@ export function reducer(state: AppState, action: Action): AppState {
           ? newTab(action.title || action.ssh.host, undefined, undefined, action.ssh)
           : newTab(`Terminal ${w.tabs.length + 1}`, action.cwd ?? here, action.shell ?? state.settings.defaultShell);
         return { ...w, tabs: [...w.tabs, tab], activeTabId: tab.id };
+      });
+    case "tab/addApi":
+      return updateActive(state, (w) => {
+        const n = w.tabs.filter((t) => leaves(t.root).some((l) => l.api)).length;
+        const tab = newApiTab(n ? `API ${n + 1}` : "API");
+        return { ...w, tabs: [...w.tabs, tab], activeTabId: tab.id };
+      });
+    case "pane/api":
+      return mapTabs(state, (t) => {
+        const leaf = findLeaf(t.root, action.id);
+        const api = leaf?.api ? sanitizeApi(action.api) : undefined;
+        return leaf && api ? { ...t, root: mapLeaf(t.root, action.id, (l) => ({ ...l, api })) } : t;
       });
     case "tab/close":
       return updateActive(state, (w) => {

@@ -12,6 +12,7 @@ export interface ActionDef {
 export const ACTIONS: ActionDef[] = [
   { id: "palette.open", title: "Command palette", defaultKey: "Mod+K" },
   { id: "tab.new", title: "New tab", defaultKey: "Mod+Shift+T" },
+  { id: "tab.newApi", title: "New API tab", defaultKey: "Mod+Shift+A" },
   { id: "tab.close", title: "Close tab", defaultKey: "Mod+Shift+W" },
   { id: "tab.rename", title: "Rename tab", defaultKey: "F2" },
   { id: "tab.next", title: "Next tab", defaultKey: "Ctrl+Tab" },

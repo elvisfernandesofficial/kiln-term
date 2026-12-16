@@ -3,6 +3,7 @@ import { cleanCwd } from "./cwd";
 import { sanitizePaneArt } from "./art";
 import { cleanStartup } from "./startup";
 import { cleanTarget, type SshTarget } from "./ssh";
+import { sanitizeApi, type ApiPane } from "./api";
 
 export type SplitDir = "row" | "column";
 export type FocusDir = "left" | "right" | "up" | "down";
@@ -20,6 +21,8 @@ export interface Leaf {
   ssh?: SshTarget;
   /** Line-art background id from art.ts, or "none" to hide the workspace's one. */
   art?: string;
+  /** Set when this pane is an API client instead of a terminal (see api.ts). */
+  api?: ApiPane;
 }
 
 export interface Split {
@@ -112,6 +115,9 @@ export function sanitizeNode(raw: unknown, seen = new Set<string>(), depth = 0):
   if (typeof n.id !== "string" || seen.has(n.id)) return null;
   if (n.kind === "leaf") {
     seen.add(n.id);
+    // An API pane has no shell, so none of the terminal fields apply.
+    const api = sanitizeApi(n.api);
+    if (api) return { kind: "leaf", id: n.id, api, art: sanitizePaneArt(n.art) };
     return {
       kind: "leaf",
       id: n.id,
