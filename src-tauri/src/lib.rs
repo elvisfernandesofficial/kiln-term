@@ -27,6 +27,7 @@ pub fn run() {
             shells::shells_list,
             files::file_export,
             files::file_import,
+            files::pick_key_file,
             history::history_load,
             log::debug_log,
             log::debug_log_path,

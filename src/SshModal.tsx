@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Modal } from "./dialogs";
 import { describe, MAX_PROFILES, sshProblem, type SshProfile } from "./ssh";
 import { uid } from "./state";
+import { pickKeyFile } from "./portableIO";
 
 interface Props {
   profiles: SshProfile[];
@@ -38,6 +39,29 @@ function fromDraft(d: Draft): { profile?: SshProfile; error?: string } {
   return { profile: { id: d.id, name: d.name.trim() || describe(t), ...t } };
 }
 
+function Field({ label, hint, grow, children }: { label: string; hint?: string; grow?: boolean; children: React.ReactNode }) {
+  return (
+    <label className={`ssh-field${grow ? " grow" : ""}`}>
+      <span className="ssh-label">{label}</span>
+      {children}
+      {hint && <span className="muted ssh-hint">{hint}</span>}
+    </label>
+  );
+}
+
+/** What the draft will run, for display only; null while it is not valid yet. */
+function previewOf(d: Draft): { label: string; command: string } | null {
+  const { profile } = fromDraft(d);
+  if (!profile) return null;
+  const args = [
+    ...(profile.port ? ["-p", String(profile.port)] : []),
+    ...(profile.identity ? ["-i", /\s/.test(profile.identity) ? `"${profile.identity}"` : profile.identity] : []),
+    ...(profile.jump ? ["-J", profile.jump] : []),
+    describe({ host: profile.host, user: profile.user }),
+  ];
+  return { label: describe({ host: profile.host, user: profile.user }), command: `ssh ${args.join(" ")}` };
+}
+
 /** List, add, edit and open SSH profiles. */
 export function SshModal({ profiles, onChange, onConnect, onClose }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -53,7 +77,17 @@ export function SshModal({ profiles, onChange, onConnect, onClose }: Props) {
     setError(null);
   };
 
+  const browse = async () => {
+    try {
+      const path = await pickKeyFile();
+      if (path) setDraft((d) => (d ? { ...d, identity: path } : d));
+    } catch (e) {
+      setError(`Could not open the file picker: ${String(e)}`);
+    }
+  };
+
   if (draft) {
+    const preview = previewOf(draft);
     return (
       <Modal
         title={profiles.some((p) => p.id === draft.id) ? "Edit SSH profile" : "New SSH profile"}
@@ -66,12 +100,34 @@ export function SshModal({ profiles, onChange, onConnect, onClose }: Props) {
         }
       >
         <form className="ssh-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-          <label className="row"><span>Name</span><input autoFocus value={draft.name} onChange={set("name")} placeholder="Production server" /></label>
-          <label className="row"><span>Host</span><input value={draft.host} onChange={set("host")} placeholder="example.com or a name from ~/.ssh/config" spellCheck={false} /></label>
-          <label className="row"><span>User</span><input value={draft.user} onChange={set("user")} placeholder="optional" spellCheck={false} /></label>
-          <label className="row"><span>Port</span><input value={draft.port} onChange={set("port")} placeholder="22" inputMode="numeric" spellCheck={false} /></label>
-          <label className="row"><span>Key file</span><input value={draft.identity} onChange={set("identity")} placeholder="optional, e.g. ~/.ssh/id_ed25519" spellCheck={false} /></label>
-          <label className="row"><span>Jump host</span><input value={draft.jump} onChange={set("jump")} placeholder="optional, e.g. bastion.example.com" spellCheck={false} /></label>
+          <Field label="Name" hint="Optional. Shown in menus. Defaults to user@host.">
+            <input autoFocus value={draft.name} onChange={set("name")} placeholder={preview?.label ?? "Production server"} />
+          </Field>
+          <div className="ssh-pair">
+            <Field label="Host" hint="A server name or IP address, or a name from your ~/.ssh/config." grow>
+              <input value={draft.host} onChange={set("host")} placeholder="example.com" spellCheck={false} />
+            </Field>
+            <Field label="Port" hint="Usually 22.">
+              <input className="ssh-port" value={draft.port} onChange={set("port")} placeholder="22" inputMode="numeric" spellCheck={false} />
+            </Field>
+          </div>
+          <Field label="User" hint="Optional if your ssh config already knows it.">
+            <input value={draft.user} onChange={set("user")} placeholder="your username on the server" spellCheck={false} />
+          </Field>
+          <Field label="Private key file" hint="Optional. Leave empty to use your ssh agent or default keys, or a password typed in the terminal.">
+            <div className="ssh-file">
+              <input value={draft.identity} onChange={set("identity")} placeholder="Choose a file, for example id_ed25519" spellCheck={false} />
+              <button type="button" className="btn" onClick={() => void browse()}>Browse…</button>
+              {draft.identity && <button type="button" className="btn" title="Remove the key file" onClick={() => setDraft({ ...draft, identity: "" })}>Clear</button>}
+            </div>
+          </Field>
+          <details className="ssh-adv" open={!!draft.jump}>
+            <summary>Advanced</summary>
+            <Field label="Jump host" hint="Optional. Connect through another server first, for example bastion.example.com.">
+              <input value={draft.jump} onChange={set("jump")} placeholder="bastion.example.com" spellCheck={false} />
+            </Field>
+          </details>
+          {preview && <p className="ssh-preview">Runs: <code>{preview.command}</code></p>}
           <p className="muted">
             Kiln never stores passwords or key passphrases. If the server asks for one, you type it in the terminal, like in any ssh session. The key file
             field only remembers where the file is.
