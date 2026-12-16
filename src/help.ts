@@ -207,8 +207,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "keys",
     title: "Change keyboard shortcuts",
     keywords: "keybinding hotkey rebind remap custom keys shortcut change reset unbind",
-    body: "Every shortcut can be changed in Settings. Pick an action, press the new keys, and the old ones stop working. Mod means Cmd on macOS and Ctrl on Windows and Linux.",
-    actions: [{ command: "settings.open", label: "Open settings to change shortcuts" }],
+    body: "Every shortcut can be changed on the keyboard shortcuts page. Click a key, press the new combination, and the old one stops working. Kiln warns you when a key is already used or when the terminal needs it (like the key that stops a running command), and it will not let you take keys that would break the terminal. You can reset one shortcut or all of them, search the list, and export or import your shortcuts as a file. The cogwheel in the tab bar opens a menu with every command in the palette.",
+    shortcuts: ["settings.open"],
+    actions: [{ command: "shortcuts.open", label: "Open keyboard shortcuts" }],
   },
   {
     id: "updates",
