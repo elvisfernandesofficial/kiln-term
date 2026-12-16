@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { SshTarget } from "./ssh";
 
 type PtyEvent =
   | { kind: "data"; data: string }
@@ -17,6 +18,8 @@ export interface SpawnOptions {
   rows: number;
   cwd?: string;
   shell?: string;
+  /** Connect with ssh instead of starting a shell. */
+  ssh?: SshTarget;
   onData: (bytes: Uint8Array) => void;
   onExit: (code: number | null) => void;
   /** The saved directory could not be used; the shell started in `used` (home) instead. */
@@ -42,6 +45,7 @@ export async function spawnPty(opts: SpawnOptions): Promise<PtyHandle> {
     rows: opts.rows,
     cwd: opts.cwd ?? null,
     shell: opts.shell ?? null,
+    ssh: opts.ssh ?? null,
     onEvent,
   });
   return {

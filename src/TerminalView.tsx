@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import { spawnPty } from "./pty";
+import { describe as describeTarget, type SshTarget } from "./ssh";
 import { PtySession } from "./session";
 import { SearchAddon } from "@xterm/addon-search";
 import { getTheme } from "./themes";
@@ -24,6 +25,8 @@ interface Props {
   isAppShortcut: (e: KeyboardEvent) => boolean;
   /** Shell id to start. Only read when the terminal first mounts. */
   shell?: string;
+  /** Connect with ssh instead of starting a local shell. */
+  ssh?: SshTarget;
   /** Directory to start in. Only read when the terminal first mounts. */
   cwd?: string;
   /** True when the pane is on screen (its tab and workspace are selected, no overlay). */
@@ -48,7 +51,7 @@ interface Props {
 
 const termTheme = (id: string) => ({ ...getTheme(id).terminal, background: "#00000000" });
 
-export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, cwd, active, focused, onFocusPane, onCwd, currentCwd, startup, startupTrusted = true, restored = false, startupOnRestore = false }: Props) {
+export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, ssh, cwd, active, focused, onFocusPane, onCwd, currentCwd, startup, startupTrusted = true, restored = false, startupOnRestore = false }: Props) {
   const isShortcutRef = useRef(isAppShortcut);
   isShortcutRef.current = isAppShortcut;
   const onFocusRef = useRef(onFocusPane);
@@ -57,6 +60,8 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
   onCwdRef.current = onCwd;
   const startupRef = useRef({ startup, startupTrusted, restored, startupOnRestore });
   startupRef.current = { startup, startupTrusted, restored, startupOnRestore };
+  const sshRef = useRef(ssh);
+  sshRef.current = ssh;
   const host = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -123,6 +128,7 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
     setSilent(false);
 
     // Decided once per shell start: later edits never type into a running shell.
+    if (sshRef.current) term.write(`\x1b[2m[Kiln] Connecting to ${describeTarget(sshRef.current)}…\x1b[0m\r\n`);
     const st = startupRef.current;
     const runStartup = shouldRunStartup({
       command: st.startup,
@@ -139,6 +145,7 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
         rows: term.rows,
         cwd: cwdRef.current,
         shell,
+        ssh: sshRef.current,
         startup: runStartup && st.startup ? startupInput(st.startup) : undefined,
         onStartupSent: () => debugLog(`pane ${paneId} startup command sent`),
         onData: (bytes) => term.write(bytes),
@@ -248,16 +255,16 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
       <div className="terminal-host" ref={host} data-pane-id={paneId} />
       {silent && !exit && (
         <div className="shell-exited">
-          <span className="shell-exited-hint">This shell has not printed anything yet.</span>
+          <span className="shell-exited-hint">{ssh ? "Still connecting. Slow networks can take a while." : "This shell has not printed anything yet."}</span>
           <button className="shell-exited-btn" onClick={() => restartRef.current()}>
-            Restart shell
+            {ssh ? "Reconnect" : "Restart shell"}
           </button>
         </div>
       )}
       {exit && (
         <div className="shell-exited">
           <button className="shell-exited-btn" onClick={() => restartRef.current()}>
-            Restart shell
+            {ssh ? "Reconnect" : "Restart shell"}
           </button>
           {exit.quick && <span className="shell-exited-hint">It stopped right away. Details are in the debug log.</span>}
         </div>

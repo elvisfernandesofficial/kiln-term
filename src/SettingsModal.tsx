@@ -8,10 +8,11 @@ interface Props {
   shells: ShellInfo[];
   onChange: (patch: Partial<Settings>) => void;
   onCheckUpdates: () => void;
+  onManageSsh: () => void;
   onClose: () => void;
 }
 
-export function SettingsModal({ settings, shells, onChange, onCheckUpdates, onClose }: Props) {
+export function SettingsModal({ settings, shells, onChange, onCheckUpdates, onManageSsh, onClose }: Props) {
   const [recording, setRecording] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +82,10 @@ export function SettingsModal({ settings, shells, onChange, onCheckUpdates, onCl
           <div className="row">
             <span>Updates</span>
             <button className="btn" onClick={onCheckUpdates}>Check now</button>
+          </div>
+          <div className="row">
+            <span>SSH profiles ({settings.sshProfiles.length})</span>
+            <button className="btn" onClick={onManageSsh}>Manage…</button>
           </div>
           <label className="row">
             <span>Line-art strength</span>

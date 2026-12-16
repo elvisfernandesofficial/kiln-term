@@ -2,6 +2,7 @@
 import { cleanCwd } from "./cwd";
 import { sanitizePaneArt } from "./art";
 import { cleanStartup } from "./startup";
+import { cleanTarget, type SshTarget } from "./ssh";
 
 export type SplitDir = "row" | "column";
 export type FocusDir = "left" | "right" | "up" | "down";
@@ -15,6 +16,8 @@ export interface Leaf {
   shell?: string;
   /** Command typed into the shell when it starts (see startup.ts). */
   startup?: string;
+  /** Set when this pane is an SSH connection instead of a local shell. */
+  ssh?: SshTarget;
   /** Line-art background id from art.ts, or "none" to hide the workspace's one. */
   art?: string;
 }
@@ -115,6 +118,7 @@ export function sanitizeNode(raw: unknown, seen = new Set<string>(), depth = 0):
       cwd: cleanCwd(n.cwd) ?? undefined,
       shell: typeof n.shell === "string" && n.shell && n.shell.length < 512 ? n.shell : undefined,
       startup: cleanStartup(n.startup),
+      ssh: cleanTarget(n.ssh) ?? undefined,
       art: sanitizePaneArt(n.art),
     };
   }

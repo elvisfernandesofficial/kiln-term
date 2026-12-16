@@ -4,6 +4,7 @@ mod integration;
 mod log;
 mod pty;
 mod shells;
+mod ssh;
 mod store;
 mod updates;
 
