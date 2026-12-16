@@ -168,7 +168,7 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
         },
         onReady: (h) => {
           debugLog(`pane ${paneId} spawned pty=${h.id}`);
-          registerTerminal(paneId, { term, search, write: (d) => pty.write(d) });
+          registerTerminal(paneId, { term, search, write: (d) => pty.write(d), ptyId: () => pty.id });
           registerPty(paneId, h.id);
         },
         onKill: (id, why) => debugLog(`pane ${paneId} kill pty=${id} (${why})`),

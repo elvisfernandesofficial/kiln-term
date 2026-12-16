@@ -6,6 +6,8 @@ export interface TerminalHandle {
   search: SearchAddon;
   /** Send text to the shell as if typed. */
   write(data: string): void;
+  /** Id of the running shell process, or null before it starts. */
+  ptyId(): string | null;
 }
 
 /** Live terminals by tab id, so app-level features (find, history, palette) can reach them. */

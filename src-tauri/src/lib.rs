@@ -4,6 +4,7 @@ mod integration;
 mod log;
 mod procs;
 mod pty;
+mod running;
 mod shells;
 mod ssh;
 mod store;
@@ -29,6 +30,7 @@ pub fn run() {
             procs::procs_snapshot,
             procs::procs_under,
             procs::procs_stop,
+            pty::pty_running,
             shells::shells_list,
             files::file_export,
             files::file_import,

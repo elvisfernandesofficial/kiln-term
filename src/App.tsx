@@ -25,15 +25,16 @@ import { loadShells, type ShellInfo } from "./shells";
 import { debugLog, debugLogPath } from "./log";
 import { findLeaf, leaves } from "./panes";
 import { startupInput } from "./startup";
+import { findBusy, type BusyPane } from "./running";
 import { buildWorkspaces, exportFileName, exportWorkspaces, parsePortable, stringifyPortable, type PortableFile } from "./portable";
 import { openTextFile, saveTextFile } from "./portableIO";
-import { ImportDialog, ReleaseNotesDialog, RestartDialog, StartupEditor, StartupReview, type ImportChoice } from "./dialogs";
+import { CloseWorkspaceDialog, ImportDialog, ReleaseNotesDialog, RestartDialog, StartupEditor, StartupReview, type ImportChoice } from "./dialogs";
 import { SnippetsDialog } from "./SnippetsDialog";
 import { exportSnippets, mergeSnippets, parseSnippets, snippetRunInput, stringifySnippets } from "./snippets";
 import { UpdateBanner } from "./UpdateBanner";
 import { useUpdates } from "./useUpdates";
 
-type Overlay = "palette" | "history" | "settings" | "shortcuts" | "menu" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | "processes" | null;
+type Overlay = "palette" | "history" | "settings" | "shortcuts" | "menu" | "icon" | "art" | "startup" | "import" | "review" | "restart" | "notes" | "snippets" | "snippetpick" | "ssh" | "help" | "closews" | "processes" | "saved" | null;
 type IconTarget = { kind: "tab" | "workspace"; id: string };
 type ArtTarget = { kind: "workspace" | "pane"; id: string };
 
@@ -98,6 +99,7 @@ function Main({ initial }: { initial: AppState }) {
   const updates = useUpdates(state.settings.autoUpdate, setNotice);
   const [startupPane, setStartupPane] = useState<string | null>(null);
   const [reviewWs, setReviewWs] = useState<string | null>(null);
+  const [closing, setClosing] = useState<{ id: string; mode: "close" | "delete"; busy: BusyPane[] } | null>(null);
   const [pendingImport, setPendingImport] = useState<{ file: PortableFile; name: string } | null>(null);
 
   const { settings } = state;
@@ -163,9 +165,42 @@ function Main({ initial }: { initial: AppState }) {
     }
   }, []);
 
+  const applyClose = useCallback((id: string, mode: "close" | "delete") => {
+    const name = latest.current.workspaces.find((w) => w.id === id)?.name;
+    dispatch({ type: mode === "close" ? "workspace/close" : "workspace/delete", id });
+    if (mode === "close" && name) setNotice(`Closed "${name}". It is saved: reopen it from Saved workspaces.`);
+  }, []);
+
+  // Closing or deleting stops the terminals, so list anything still running first.
+  const requestClose = useCallback(
+    async (id: string, mode: "close" | "delete") => {
+      const ws = latest.current.workspaces.find((w) => w.id === id);
+      if (!ws) return;
+      const busy = await findBusy(ws, (paneId) => getTerminal(paneId)?.ptyId() ?? null);
+      debugLog(`${mode} workspace "${ws.name}" running=${busy.length}`);
+      if (busy.length === 0) return applyClose(id, mode);
+      setClosing({ id, mode, busy });
+      setOverlay("closews");
+    },
+    [applyClose],
+  );
+
+  const openSaved = useCallback(
+    (id: string) => {
+      const ws = latest.current.closed?.find((w) => w.id === id);
+      if (!ws) return;
+      // Reopened terminals are new shells: startup commands run again (if the workspace is trusted).
+      for (const t of ws.tabs) for (const l of leaves(t.root)) restored.delete(l.id);
+      dispatch({ type: "workspace/open", id });
+      focusTerminal();
+    },
+    [restored, focusTerminal],
+  );
+
   const exportWs = useCallback(async (ids: string[] | "all") => {
     const s = latest.current;
-    const list = ids === "all" ? s.workspaces : s.workspaces.filter((w) => ids.includes(w.id));
+    const every = [...s.workspaces, ...(s.closed ?? [])];
+    const list = ids === "all" ? every : every.filter((w) => ids.includes(w.id));
     if (list.length === 0) return;
     try {
       const text = stringifyPortable(exportWorkspaces(list));
@@ -257,6 +292,11 @@ function Main({ initial }: { initial: AppState }) {
         case "pane.focusUp": dispatch({ type: "pane/focusDir", dir: "up" }); break;
         case "pane.focusDown": dispatch({ type: "pane/focusDir", dir: "down" }); break;
         case "workspace.new": dispatch({ type: "workspace/create" }); break;
+        case "workspace.close": void requestClose(ws.id, "close"); break;
+        case "workspace.saved":
+          if ((s.closed ?? []).length) setOverlay("saved");
+          else setNotice("No saved workspaces yet. Close a workspace to keep it here.");
+          break;
         case "workspace.next": dispatch({ type: "workspace/switch", id: cycle(s.workspaces, ws.id, 1).id }); break;
         case "workspace.prev": dispatch({ type: "workspace/switch", id: cycle(s.workspaces, ws.id, -1).id }); break;
         case "find.open": setFindOpen(true); break;
@@ -275,7 +315,7 @@ function Main({ initial }: { initial: AppState }) {
         case "sidebar.toggle": dispatch({ type: "settings/update", patch: { sidebarVisible: !s.settings.sidebarVisible } }); break;
       }
     },
-    [],
+    [requestClose],
   );
 
   useEffect(() => {
@@ -364,6 +404,9 @@ function Main({ initial }: { initial: AppState }) {
     items.push({ id: "icon.clear", title: "Clear icons of current tab and workspace", run: () => { dispatch({ type: "tab/icon", id: active.activeTabId }); dispatch({ type: "workspace/icon", id: active.id }); } });
     items.push({ id: "color.clear", title: "Clear colors of current tab and workspace", run: () => { dispatch({ type: "tab/color", id: active.activeTabId }); dispatch({ type: "workspace/color", id: active.id }); } });
     items.push({ id: "ws.duplicate", title: "Duplicate current workspace", run: () => dispatch({ type: "workspace/duplicate", id: active.id }) });
+    for (const w of state.closed ?? []) {
+      items.push({ id: `savedws:${w.id}`, title: `Open saved workspace: ${w.name}`, hint: `${w.tabs.length} ${w.tabs.length === 1 ? "tab" : "tabs"}`, run: () => openSaved(w.id) });
+    }
     for (const w of state.workspaces) {
       if (w.id !== active.id)
         items.push({ id: `ws:${w.id}`, title: `Switch to workspace: ${w.name}`, run: () => dispatch({ type: "workspace/switch", id: w.id }) });
@@ -376,7 +419,18 @@ function Main({ initial }: { initial: AppState }) {
       items.push({ id: `theme:${t.id}`, title: `Theme: ${t.name}`, run: () => dispatch({ type: "settings/update", patch: { themeId: t.id } }) });
     }
     return items;
-  }, [settings, state.workspaces, active, runAction, shells, pickIcon, pickArt, connectSsh, exportWs, importWs, editStartup, runStartupNow, activePane, updates.check]);
+  }, [settings, state.workspaces, state.closed, openSaved, active, runAction, shells, pickIcon, pickArt, connectSsh, exportWs, importWs, editStartup, runStartupNow, activePane, updates.check]);
+
+  const savedItems = useMemo<PaletteItem[]>(
+    () =>
+      (state.closed ?? []).map((w) => ({
+        id: w.id,
+        title: w.name,
+        hint: `${w.tabs.length} ${w.tabs.length === 1 ? "tab" : "tabs"}`,
+        run: () => openSaved(w.id),
+      })),
+    [state.closed, openSaved],
+  );
 
   const snippetItems = useMemo<PaletteItem[]>(
     () =>
@@ -409,7 +463,7 @@ function Main({ initial }: { initial: AppState }) {
 
   return (
     <div className="app">
-      {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
+      {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} saved={state.closed ?? []} onCloseWorkspace={(id) => void requestClose(id, "close")} onDeleteWorkspace={(id) => void requestClose(id, "delete")} onOpenSaved={openSaved} onDeleteSaved={(id) => dispatch({ type: "workspace/deleteSaved", id })} onShowSaved={() => setOverlay("saved")} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
       <main className="main">
         <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} onHelp={() => setOverlay("help")} onSettingsMenu={() => setOverlay("menu")} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
@@ -479,6 +533,22 @@ function Main({ initial }: { initial: AppState }) {
       {overlay === "processes" && <ProcessesPanel workspaces={state.workspaces} onClose={closeOverlay} />}
       {overlay === "help" && <HelpPanel settings={settings} onRun={runHelpCommand} onClose={closeOverlay} />}
       {overlay === "palette" && <CommandPalette items={paletteItems} placeholder="Type a command…" onClose={closeOverlay} />}
+      {overlay === "saved" && (
+        <CommandPalette items={savedItems} placeholder="Search saved workspaces (Enter opens)" onClose={closeOverlay} />
+      )}
+      {overlay === "closews" && closing && (
+        <CloseWorkspaceDialog
+          name={state.workspaces.find((w) => w.id === closing.id)?.name ?? ""}
+          mode={closing.mode}
+          busy={closing.busy}
+          onClose={() => { setClosing(null); closeOverlay(); }}
+          onConfirm={() => {
+            applyClose(closing.id, closing.mode);
+            setClosing(null);
+            closeOverlay();
+          }}
+        />
+      )}
       {overlay === "snippetpick" && (
         <CommandPalette
           items={snippetItems}

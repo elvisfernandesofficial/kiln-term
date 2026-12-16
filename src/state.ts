@@ -50,6 +50,11 @@ export interface AppState {
   settings: Settings;
   /** Saved command snippets (see snippets.ts). Missing in older saves. */
   snippets?: Snippet[];
+  /**
+   * Workspaces that were closed but kept: no terminals run for them, and they are
+   * not in the sidebar's main list. Missing in older saves (meaning none).
+   */
+  closed?: Workspace[];
 }
 
 export type Action =
@@ -57,6 +62,12 @@ export type Action =
   | { type: "workspace/rename"; id: string; name: string }
   | { type: "workspace/duplicate"; id: string }
   | { type: "workspace/delete"; id: string }
+  /** Stop a workspace's terminals and move it to the saved list. */
+  | { type: "workspace/close"; id: string }
+  /** Bring a saved workspace back; its terminals start fresh in their last folders. */
+  | { type: "workspace/open"; id: string }
+  /** Forget a saved (closed) workspace for good. */
+  | { type: "workspace/deleteSaved"; id: string }
   | { type: "workspace/switch"; id: string }
   | { type: "workspace/color"; id: string; color?: string }
   | { type: "workspace/icon"; id: string; icon?: string }
@@ -117,13 +128,9 @@ export function initialState(): AppState {
   return { version: 1, workspaces: [ws], activeWorkspaceId: ws.id, settings: defaultSettings() };
 }
 
-/** Validate and repair state read from disk; returns null if unusable. */
-export function sanitize(raw: unknown): AppState | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Partial<AppState>;
-  if (!Array.isArray(r.workspaces)) return null;
+function sanitizeWorkspaces(list: unknown[]): Workspace[] {
   const workspaces: Workspace[] = [];
-  for (const w of r.workspaces) {
+  for (const w of list as Workspace[]) {
     if (!w || typeof w.id !== "string" || typeof w.name !== "string") continue;
     const tabs = (Array.isArray(w.tabs) ? w.tabs : [])
       .filter((t) => t && typeof t.id === "string")
@@ -157,11 +164,23 @@ export function sanitize(raw: unknown): AppState | null {
       art: sanitizeArt(w.art),
     });
   }
+  return workspaces;
+}
+
+/** Validate and repair state read from disk; returns null if unusable. */
+export function sanitize(raw: unknown): AppState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<AppState>;
+  if (!Array.isArray(r.workspaces)) return null;
+  const workspaces = sanitizeWorkspaces(r.workspaces);
   if (workspaces.length === 0) return null;
   const activeWorkspaceId = workspaces.some((w) => w.id === r.activeWorkspaceId)
     ? (r.activeWorkspaceId as string)
     : workspaces[0].id;
-  return { version: 1, workspaces, activeWorkspaceId, settings: sanitizeSettings(r.settings), snippets: sanitizeSnippets(r.snippets) };
+  // Saved workspaces: same repair rules; ids must not clash with open ones.
+  const taken = new Set(workspaces.map((w) => w.id));
+  const closed = sanitizeWorkspaces(Array.isArray(r.closed) ? r.closed : []).filter((w) => !taken.has(w.id) && taken.add(w.id));
+  return { version: 1, workspaces, activeWorkspaceId, settings: sanitizeSettings(r.settings), snippets: sanitizeSnippets(r.snippets), ...(closed.length ? { closed } : {}) };
 }
 
 function clearStartup(n: PaneNode): PaneNode {
@@ -267,6 +286,33 @@ export function reducer(state: AppState, action: Action): AppState {
           ? workspaces[Math.min(idx, workspaces.length - 1)].id
           : state.activeWorkspaceId;
       return { ...state, workspaces, activeWorkspaceId };
+    }
+    case "workspace/close": {
+      const ws = state.workspaces.find((w) => w.id === action.id);
+      if (!ws) return state;
+      let workspaces = state.workspaces.filter((w) => w.id !== action.id);
+      let activeWorkspaceId = state.activeWorkspaceId;
+      if (workspaces.length === 0) {
+        // Never leave the app without an open workspace.
+        const fresh = newWorkspace("Default");
+        workspaces = [fresh];
+        activeWorkspaceId = fresh.id;
+      } else if (activeWorkspaceId === action.id) {
+        const idx = state.workspaces.findIndex((w) => w.id === action.id);
+        activeWorkspaceId = workspaces[Math.min(idx, workspaces.length - 1)].id;
+      }
+      return { ...state, workspaces, activeWorkspaceId, closed: [ws, ...(state.closed ?? [])] };
+    }
+    case "workspace/open": {
+      const ws = (state.closed ?? []).find((w) => w.id === action.id);
+      if (!ws) return state;
+      const opened = { ...ws, name: uniqueName(ws.name, state.workspaces) };
+      const closed = (state.closed ?? []).filter((w) => w.id !== action.id);
+      return { ...state, workspaces: [...state.workspaces, opened], activeWorkspaceId: opened.id, closed: closed.length ? closed : undefined };
+    }
+    case "workspace/deleteSaved": {
+      const closed = (state.closed ?? []).filter((w) => w.id !== action.id);
+      return closed.length === (state.closed ?? []).length ? state : { ...state, closed: closed.length ? closed : undefined };
     }
     case "workspace/color": {
       const color = isColorId(action.color) ? action.color : undefined;

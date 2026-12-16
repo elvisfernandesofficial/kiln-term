@@ -226,3 +226,35 @@ pub fn pty_kill(state: State<'_, PtyState>, id: String) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[derive(Serialize)]
+pub struct Running {
+    pub id: String,
+    pub procs: Vec<crate::running::Proc>,
+}
+
+/// For each terminal id, the programs its shell has started and that are still running.
+#[tauri::command]
+pub fn pty_running(state: State<'_, PtyState>, ids: Vec<String>) -> Vec<Running> {
+    let roots: Vec<(String, Option<u32>)> = {
+        let map = state.sessions.lock().unwrap();
+        ids.into_iter()
+            .filter_map(|id| {
+                let s = map.get(&id)?;
+                let pid = s.child.lock().ok().and_then(|c| c.process_id());
+                Some((id, pid))
+            })
+            .collect()
+    };
+    if roots.is_empty() {
+        return Vec::new();
+    }
+    let table = crate::running::snapshot();
+    roots
+        .into_iter()
+        .map(|(id, pid)| Running {
+            procs: pid.map(|p| crate::running::descendants(&table, p)).unwrap_or_default(),
+            id,
+        })
+        .collect()
+}
