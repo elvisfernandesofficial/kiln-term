@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.7](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.6...v0.1.7) (2026-12-16)
+
+### Features
+
+* collapsible sidebar icon rail ([#73](https://github.com/elvisfernandesofficial/kiln-term/issues/73)) ([#74](https://github.com/elvisfernandesofficial/kiln-term/issues/74)) ([b7d278f](https://github.com/elvisfernandesofficial/kiln-term/commit/b7d278f6c1a3b0106a2ca6aa4ca8b783b0b33511))
+* developer icon set grouped by category with search ([#78](https://github.com/elvisfernandesofficial/kiln-term/issues/78)) ([f312709](https://github.com/elvisfernandesofficial/kiln-term/commit/f31270940b10f9cc6035b2cca7e1ab88c13a8142)), closes [#77](https://github.com/elvisfernandesofficial/kiln-term/issues/77)
+* line-art backgrounds for workspaces and terminals ([#22](https://github.com/elvisfernandesofficial/kiln-term/issues/22)) ([#68](https://github.com/elvisfernandesofficial/kiln-term/issues/68)) ([8c0a161](https://github.com/elvisfernandesofficial/kiln-term/commit/8c0a161f99fb2d7a303a320038b03b816cba3436))
+* reorder tabs by drag and keyboard (closes [#75](https://github.com/elvisfernandesofficial/kiln-term/issues/75)) ([#76](https://github.com/elvisfernandesofficial/kiln-term/issues/76)) ([938a9e9](https://github.com/elvisfernandesofficial/kiln-term/commit/938a9e9ff44f181b92ca3ab9c94e1009e0f072bf))
+* saved command snippets (palette picker, manager, import/export) ([#67](https://github.com/elvisfernandesofficial/kiln-term/issues/67)) ([48547ce](https://github.com/elvisfernandesofficial/kiln-term/commit/48547ce77f0226da17aa1cc48de507059d86d12a)), closes [#23](https://github.com/elvisfernandesofficial/kiln-term/issues/23)
+* SSH profiles ([#24](https://github.com/elvisfernandesofficial/kiln-term/issues/24)) ([#69](https://github.com/elvisfernandesofficial/kiln-term/issues/69)) ([b1e79e7](https://github.com/elvisfernandesofficial/kiln-term/commit/b1e79e7b7849a0d7292eab6b0de915a126c8adca))
+* **ssh:** friendlier profile dialog with key file picker ([#71](https://github.com/elvisfernandesofficial/kiln-term/issues/71)) ([4188446](https://github.com/elvisfernandesofficial/kiln-term/commit/4188446d9f60c6923363110779f58584a83db627))
+
+### Bug Fixes
+
+* smooth tab dragging (closes [#80](https://github.com/elvisfernandesofficial/kiln-term/issues/80)) ([#81](https://github.com/elvisfernandesofficial/kiln-term/issues/81)) ([9b31aef](https://github.com/elvisfernandesofficial/kiln-term/commit/9b31aef5167e03bdf44065b4507214ad34c42f77))
+
 ## [0.1.6](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.5...v0.1.6) (2026-12-15)
 
 ## [0.1.5](https://github.com/elvisfernandesofficial/kiln-term/compare/v0.1.4...v0.1.5) (2026-12-15)
