@@ -1,5 +1,6 @@
 import { defaultThemeId, themes } from "./themes";
 import { sanitizeProfiles, type SshProfile } from "./ssh";
+import { DEFAULT_ART_OPACITY, clampArtOpacity } from "./art";
 
 export interface ActionDef {
   id: string;
@@ -46,6 +47,8 @@ export interface Settings {
   autoUpdate: boolean;
   /** Saved SSH connections. Hold no passwords: ssh asks for those in the terminal. */
   sshProfiles: SshProfile[];
+  /** How strong line-art backgrounds are (0.05 to 0.6). */
+  artOpacity: number;
   /** Overrides by action id; an empty string means "unbound". */
   keybindings: Record<string, string>;
 }
@@ -57,6 +60,7 @@ export const defaultSettings = (): Settings => ({
   startupOnRestore: false,
   autoUpdate: true,
   sshProfiles: [],
+  artOpacity: DEFAULT_ART_OPACITY,
   keybindings: {},
 });
 
@@ -76,6 +80,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     sidebarVisible: typeof r.sidebarVisible === "boolean" ? r.sidebarVisible : d.sidebarVisible,
     startupOnRestore: typeof r.startupOnRestore === "boolean" ? r.startupOnRestore : d.startupOnRestore,
     autoUpdate: typeof r.autoUpdate === "boolean" ? r.autoUpdate : d.autoUpdate,
+    artOpacity: typeof r.artOpacity === "number" && Number.isFinite(r.artOpacity) ? clampArtOpacity(r.artOpacity) : d.artOpacity,
     defaultShell: typeof r.defaultShell === "string" && r.defaultShell && r.defaultShell.length < 512 ? r.defaultShell : undefined,
     sshProfiles: sanitizeProfiles(r.sshProfiles),
     keybindings,

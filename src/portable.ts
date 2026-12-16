@@ -9,6 +9,7 @@ import { cleanCwd } from "./cwd";
 import { leaves, type Leaf, type PaneNode } from "./panes";
 import { sanitizeIcon } from "./icons";
 import { cleanStartup } from "./startup";
+import { sanitizeArt, sanitizePaneArt } from "./art";
 import { newTab, uid, type Tab, type Workspace } from "./state";
 
 export const FORMAT = "kiln-workspaces";
@@ -25,7 +26,7 @@ export const LIMITS = {
 };
 
 export type PortableNode =
-  | { kind: "leaf"; cwd?: string; shell?: string; startup?: string; focus?: boolean }
+  | { kind: "leaf"; cwd?: string; shell?: string; startup?: string; art?: string; focus?: boolean }
   | { kind: "split"; dir: "row" | "column"; ratio: number; a: PortableNode; b: PortableNode };
 
 export interface PortableTab {
@@ -40,6 +41,8 @@ export interface PortableWorkspace {
   name: string;
   color?: string;
   icon?: string;
+  /** Line-art background id (see art.ts). */
+  art?: string;
   /** Index into `tabs` of the tab that was selected. */
   activeTab?: number;
   tabs: PortableTab[];
@@ -61,6 +64,7 @@ function exportNode(n: PaneNode, focusId: string): PortableNode {
     if (n.cwd) out.cwd = n.cwd;
     if (n.shell) out.shell = n.shell;
     if (n.startup) out.startup = n.startup;
+    if (n.art) out.art = n.art;
     if (n.id === focusId) out.focus = true;
     return out;
   }
@@ -85,6 +89,7 @@ export function exportWorkspaces(workspaces: Workspace[], app?: string, now = ne
       };
       if (w.color) out.color = w.color;
       if (w.icon) out.icon = w.icon;
+      if (w.art) out.art = w.art;
       const at = w.tabs.findIndex((t) => t.id === w.activeTabId);
       if (at > 0) out.activeTab = at;
       return out;
@@ -134,6 +139,8 @@ function parseNode(raw: unknown, where: string, count: { n: number }, depth = 0)
     if (shell) leaf.shell = shell;
     const startup = cleanStartup(raw.startup);
     if (startup) leaf.startup = startup;
+    const paneArt = sanitizePaneArt(raw.art);
+    if (paneArt) leaf.art = paneArt;
     if (raw.focus === true) leaf.focus = true;
     return leaf;
   }
@@ -186,6 +193,8 @@ export function parsePortable(text: string): ParseResult {
       if (isColorId(w.color)) out.color = w.color;
       const icon = sanitizeIcon(w.icon);
       if (icon) out.icon = icon;
+      const art = sanitizeArt(w.art);
+      if (art) out.art = art;
       if (typeof w.activeTab === "number" && Number.isInteger(w.activeTab) && w.activeTab > 0 && w.activeTab < tabs.length) {
         out.activeTab = w.activeTab;
       }
@@ -257,6 +266,7 @@ function buildNode(n: PortableNode, shells: Set<string> | null): { node: PaneNod
     // A shell this machine does not have falls back to the default shell.
     if (n.shell && (!shells || shells.has(n.shell))) leaf.shell = n.shell;
     if (n.startup) leaf.startup = n.startup;
+    if (n.art) leaf.art = n.art;
     return { node: leaf, focus: n.focus ? leaf.id : undefined };
   }
   const a = buildNode(n.a, shells);
@@ -299,6 +309,7 @@ export function buildWorkspaces(file: PortableFile, opts: BuildOptions): Workspa
       createdAt: Date.now(),
       color: pw.color,
       icon: pw.icon,
+      art: pw.art,
     };
     if (hasStartup && !opts.allowStartup) ws.startupUntrusted = true;
     return ws;

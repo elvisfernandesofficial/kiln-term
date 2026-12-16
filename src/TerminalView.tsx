@@ -49,6 +49,8 @@ interface Props {
   startupOnRestore?: boolean;
 }
 
+const termTheme = (id: string) => ({ ...getTheme(id).terminal, background: "#00000000" });
+
 export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, ssh, cwd, active, focused, onFocusPane, onCwd, currentCwd, startup, startupTrusted = true, restored = false, startupOnRestore = false }: Props) {
   const isShortcutRef = useRef(isAppShortcut);
   isShortcutRef.current = isAppShortcut;
@@ -88,7 +90,9 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
       cursorBlink: true,
       scrollback: 10000,
       allowProposedApi: true,
-      theme: getTheme(themeId).terminal,
+      // Transparent so the pane's line-art background (PaneArea) shows through.
+      allowTransparency: true,
+      theme: termTheme(themeId),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -225,7 +229,7 @@ export function TerminalView({ paneId, themeId, fontSize, isAppShortcut, shell, 
   useEffect(() => {
     const term = termRef.current;
     if (!term) return;
-    term.options.theme = getTheme(themeId).terminal;
+    term.options.theme = termTheme(themeId);
   }, [themeId]);
 
   useEffect(() => {

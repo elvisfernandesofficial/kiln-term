@@ -88,6 +88,17 @@ export function SettingsModal({ settings, shells, onChange, onCheckUpdates, onMa
             <button className="btn" onClick={onManageSsh}>Manage…</button>
           </div>
           <label className="row">
+            <span>Line-art strength</span>
+            <input
+              type="range"
+              min={0.05}
+              max={0.6}
+              step={0.05}
+              value={settings.artOpacity}
+              onChange={(e) => onChange({ artOpacity: Number(e.target.value) })}
+            />
+          </label>
+          <label className="row">
             <span>Font size</span>
             <input
               type="number"

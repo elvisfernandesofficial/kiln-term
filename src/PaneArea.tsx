@@ -3,6 +3,8 @@ import type { MenuItem } from "./ContextMenu";
 import { computeLayout, leaves, type DividerLayout, type PaneNode } from "./panes";
 import { TerminalView } from "./TerminalView";
 import { startupSummary } from "./startup";
+import { artCssUrl, effectiveArt } from "./art";
+import { getTheme } from "./themes";
 
 interface Props {
   root: PaneNode;
@@ -27,6 +29,10 @@ interface Props {
   startupOnRestore: boolean;
   onEditStartup: (paneId: string) => void;
   onRunStartup: (paneId: string) => void;
+  /** Line-art background of the workspace (panes may override it). */
+  workspaceArt?: string;
+  artOpacity: number;
+  onPickArt: (paneId: string) => void;
 }
 
 const pct = (n: number) => `${n * 100}%`;
@@ -36,7 +42,8 @@ const pct = (n: number) => `${n * 100}%`;
  * positioned terminals (keyed by pane id) so that splitting or closing a pane
  * never remounts, and therefore never restarts, the other shells.
  */
-export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu, startupTrusted, restored, startupOnRestore, onEditStartup, onRunStartup }: Props) {
+export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, isAppShortcut, active, onFocusPane, onCwd, onResize, onSplit, onClosePane, openMenu, startupTrusted, restored, startupOnRestore, onEditStartup, onRunStartup, workspaceArt, artOpacity, onPickArt }: Props) {
+  const accent = getTheme(themeId).ui.accent;
   const area = useRef<HTMLDivElement>(null);
   const layout = computeLayout(root);
   const all = leaves(root);
@@ -68,6 +75,8 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
     <div className="pane-area" ref={area}>
       {all.map((l) => {
         const r = layout.panes.get(l.id)!;
+        const art = effectiveArt(l.art, workspaceArt);
+        const artUrl = art ? artCssUrl(art, accent) : undefined;
         return (
           <div
             key={l.id}
@@ -78,6 +87,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
                 { kind: "item", label: "Split right", run: () => onSplit(l.id, "row") },
                 { kind: "item", label: "Split down", run: () => onSplit(l.id, "column") },
                 { kind: "separator" },
+                { kind: "item", label: "Background…", run: () => onPickArt(l.id) },
                 { kind: "item", label: l.startup ? "Edit startup command…" : "Set startup command…", run: () => onEditStartup(l.id) },
                 ...(l.startup ? [{ kind: "item", label: "Run startup command now", disabled: !startupTrusted, run: () => onRunStartup(l.id) } as MenuItem] : []),
                 { kind: "separator" },
@@ -102,6 +112,7 @@ export function PaneArea({ root, focusedPane, themeId, fontSize, defaultShell, i
                 {startupTrusted ? "⚡" : "⚠"}
               </button>
             )}
+            {artUrl && <div className="pane-art" aria-hidden="true" style={{ backgroundImage: artUrl, opacity: artOpacity }} />}
             <TerminalView
               paneId={l.id}
               themeId={themeId}

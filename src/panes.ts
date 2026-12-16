@@ -1,5 +1,6 @@
 /** Pure helpers for the split-pane tree that lives inside each tab. */
 import { cleanCwd } from "./cwd";
+import { sanitizePaneArt } from "./art";
 import { cleanStartup } from "./startup";
 import { cleanTarget, type SshTarget } from "./ssh";
 
@@ -17,6 +18,8 @@ export interface Leaf {
   startup?: string;
   /** Set when this pane is an SSH connection instead of a local shell. */
   ssh?: SshTarget;
+  /** Line-art background id from art.ts, or "none" to hide the workspace's one. */
+  art?: string;
 }
 
 export interface Split {
@@ -116,6 +119,7 @@ export function sanitizeNode(raw: unknown, seen = new Set<string>(), depth = 0):
       shell: typeof n.shell === "string" && n.shell && n.shell.length < 512 ? n.shell : undefined,
       startup: cleanStartup(n.startup),
       ssh: cleanTarget(n.ssh) ?? undefined,
+      art: sanitizePaneArt(n.art),
     };
   }
   if (n.kind === "split" && (n.dir === "row" || n.dir === "column")) {
