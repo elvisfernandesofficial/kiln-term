@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
-import { EMOJI, ICON_IDS, Icon, sanitizeIcon } from "./icons";
+import { EMOJI, ICONS, ICON_CATEGORIES, ICON_IDS, Icon, sanitizeIcon, searchIcons } from "./icons";
 import { IconPicker } from "./IconPicker";
 import { contrast } from "./colors";
 import { themes } from "./themes";
@@ -33,6 +33,32 @@ describe("sanitizeIcon", () => {
   });
   it("offers only valid curated emoji", () => {
     for (const e of EMOJI) expect(sanitizeIcon(e), e).toBe(e);
+  });
+});
+
+describe("developer icon set", () => {
+  it("covers frontend, api, database, cdn and art, each in a category", () => {
+    for (const id of ["layout", "api", "database", "cdn", "paintbrush"]) expect(ICON_IDS).toContain(id);
+    for (const id of ICON_IDS) expect(ICON_CATEGORIES, id).toContain(ICONS[id].cat);
+    for (const c of ICON_CATEGORIES) expect(ICON_IDS.some((id) => ICONS[id].cat === c), c).toBe(true);
+  });
+  it("searches by name, id, category and keyword", () => {
+    expect(searchIcons("").flatMap((g) => g.ids)).toHaveLength(ICON_IDS.length);
+    expect(searchIcons("docker").flatMap((g) => g.ids)).toContain("container");
+    expect(searchIcons("art").map((g) => g.cat)).toContain("Art & Design");
+    expect(searchIcons("zzzz")).toEqual([]);
+  });
+  it("picker shows category headings and filters", () => {
+    const m = mount(<IconPicker title="t" onPick={() => {}} onClose={() => {}} />);
+    expect(m.host.querySelectorAll("section[data-cat]").length).toBe(ICON_CATEGORIES.length);
+    const input = m.host.querySelector<HTMLInputElement>(".icon-search")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "cdn");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(m.host.querySelector('[aria-label="CDN"]')).not.toBeNull();
+    expect(m.host.querySelector('[aria-label="Server"]')).toBeNull();
+    m.unmount();
   });
 });
 
@@ -95,7 +121,7 @@ describe("IconPicker", () => {
     act(() => (m.host.querySelector(".icon-actions button") as HTMLButtonElement).click());
     expect(onPick).toHaveBeenLastCalledWith(undefined);
     expect(onClose).toHaveBeenCalledTimes(2);
-    const input = m.host.querySelector("input") as HTMLInputElement;
+    const input = m.host.querySelector(".icon-custom input") as HTMLInputElement;
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     act(() => { set.call(input, "🦄"); input.dispatchEvent(new Event("input", { bubbles: true })); });
     act(() => { (m.host.querySelector(".icon-custom button") as HTMLButtonElement).click(); });

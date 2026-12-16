@@ -4,7 +4,7 @@ Kiln Terminal is MIT licensed (see LICENSE). It bundles the following third-part
 
 ## Lucide icons (`lucide-react`)
 
-The built-in workspace and tab icons come from [Lucide](https://lucide.dev). Only the icons listed in `src/icons.tsx` are included in the app.
+The built-in workspace and tab icons come from [Lucide](https://lucide.dev). Only the icons listed in `src/icons.tsx` are included in the app. Every built-in icon is a Lucide icon, used unmodified; none is a brand or trademark logo (Docker, AWS, React and similar are deliberately not included, the generic "Container" and "Cloud" icons stand in). No icons were drawn by hand. The emoji in the picker are characters from the user's system font, not bundled artwork.
 
 ```
 ISC License
@@ -24,7 +24,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-Some Lucide icons (including `terminal`, `server`, `code`, `database`, `lock`, `music` and `monitor`) are derived from Feather and are also under the MIT License, Copyright (c) 2013-present Cole Bemis.
+Some Lucide icons (including `terminal`, `server`, `code`, `database`, `lock`, `music`, `monitor`, `activity`, `bell`, `eye`, `camera` and `image`) are derived from Feather and are also under the MIT License, Copyright (c) 2013-present Cole Bemis.
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy
