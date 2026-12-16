@@ -147,12 +147,11 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, identities,
   );
 }
 
-/** A chevron inside a circle: "go". */
+/** A bare chevron: "go". */
 export function RunIcon({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" />
-      <path d="m10 8 4 4-4 4" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m9 6 6 6-6 6" />
     </svg>
   );
 }
