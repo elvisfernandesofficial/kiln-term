@@ -175,3 +175,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .update-banner span { flex: 1; }
 .update-banner progress { width: 160px; }
 .release-notes { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; font: inherit; font-size: 12px; margin: 0; }
+.snip-list { margin: 6px 0 10px; padding: 0; list-style: none; }
+.snip-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.snip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.snip-text code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px "Cascadia Code", Menlo, Consolas, monospace; opacity: .75; }
+.snip-form { display: flex; flex-direction: column; gap: 8px; }
+.snip-name { padding: 6px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+.snip-actions { display: flex; justify-content: flex-end; gap: 8px; }
