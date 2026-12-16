@@ -95,8 +95,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: "terminal new close rename move reorder duplicate drag switch",
     body:
       "Each tab is one terminal (or several, if you split it). Drag a tab to reorder it, double-click or press the rename key to rename it, and right-click for more options such as colour and icon.",
-    shortcuts: ["tab.new", "tab.close", "tab.rename", "tab.next", "tab.prev", "tab.moveLeft", "tab.moveRight"],
+    shortcuts: ["tab.new", "tab.newApi", "tab.close", "tab.rename", "tab.next", "tab.prev", "tab.moveLeft", "tab.moveRight"],
     actions: [{ command: "tab.new" }, { command: "tab.duplicate" }],
+  },
+  {
+    id: "api-client",
+    title: "API client tab",
+    keywords: "http rest request postman insomnia endpoint curl json environment variable headers body response api test",
+    body:
+      "An API tab sends web requests and shows the answers, so you do not need a separate tool. Save the requests you use as endpoints on the left, open one to read or change it, and press Run. Answers pile up as cards on the right. You can also type a quick request in the bar at the bottom, such as GET /users, or paste a curl command.\n\nEnvironments hold values such as baseUrl for each place you talk to (local, staging, production). Make as many as you like. Use a value in any address, header or body by writing it in double curly braces. Click any value in an answer to save it as a variable.\n\nEverything in the tab is saved with its workspace. The tab can sit in a split next to a terminal like any other pane.",
+    shortcuts: ["tab.newApi"],
+    actions: [{ command: "tab.newApi" }],
   },
   {
     id: "last-folder",

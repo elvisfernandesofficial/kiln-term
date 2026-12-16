@@ -1,5 +1,6 @@
 mod files;
 mod history;
+mod http;
 mod integration;
 mod log;
 mod procs;
@@ -36,6 +37,7 @@ pub fn run() {
             files::file_import,
             files::pick_key_file,
             history::history_load,
+            http::http_send,
             log::debug_log,
             log::debug_log_path,
             store::state_load,

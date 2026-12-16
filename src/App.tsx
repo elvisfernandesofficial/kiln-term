@@ -285,6 +285,7 @@ function Main({ initial }: { initial: AppState }) {
       switch (id) {
         case "palette.open": setOverlay("palette"); break;
         case "tab.new": dispatch({ type: "tab/add" }); break;
+        case "tab.newApi": dispatch({ type: "tab/addApi" }); break;
         case "tab.rename": setRenamingTab(ws.activeTabId); break;
         case "tab.close": dispatch({ type: "tab/close", id: ws.activeTabId }); break;
         case "tab.next": dispatch({ type: "tab/select", id: cycle(ws.tabs, ws.activeTabId, 1).id }); break;
@@ -472,7 +473,7 @@ function Main({ initial }: { initial: AppState }) {
     <div className="app">
       {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} saved={state.closed ?? []} onCloseWorkspace={(id) => void requestClose(id, "close")} onDeleteWorkspace={(id) => void requestClose(id, "delete")} onOpenSaved={openSaved} onDeleteSaved={(id) => void requestClose(id, "deleteSaved")} onShowSaved={() => setOverlay("saved")} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
       <main className="main">
-        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} onHelp={() => setOverlay("help")} onSettingsMenu={() => setOverlay("menu")} />
+        <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onNewApi={() => dispatch({ type: "tab/addApi" })} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} onHelp={() => setOverlay("help")} onSettingsMenu={() => setOverlay("menu")} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (
           <div className="startup-banner" role="alert">
             <span>⚠ This workspace has startup commands that are blocked. They will not run until you allow them.</span>
@@ -529,6 +530,7 @@ function Main({ initial }: { initial: AppState }) {
                       workspaceArt={w.art}
                       artOpacity={settings.artOpacity}
                       onPickArt={(id) => pickArt({ kind: "pane", id })}
+                      onApiChange={(id, api) => dispatch({ type: "pane/api", id, api })}
                     />
                   </div>
                 ))}
