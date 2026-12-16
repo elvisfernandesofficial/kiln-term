@@ -22,6 +22,7 @@ tauri-plugin-dialog = "2"
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+keyring = "4"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip", "deflate", "http2"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "gpu"] }
 

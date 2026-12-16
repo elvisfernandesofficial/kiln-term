@@ -470,3 +470,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .api-ed-wrap { min-width: 0; }
 .api-tiny .api-list { width: auto; flex: 1; border-right: 0; }
 .api-tiny .api-ed-wrap { border-right: 0; }
+.api-kv4 { grid-template-columns: 1fr 1.4fr 26px 22px; }
+.api-secret-wrap { min-width: 0; flex: 1; }
+.api-secret { display: flex; gap: 8px; align-items: center; }
+.api-secret input { flex: 1; width: 100%; }
+.api-err-line { color: var(--api-bad); font-size: 12px; margin: 2px 0 6px; }
+.api-hint-line { font-size: 12px; margin: -2px 0 6px; }
+.api-lock { background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; opacity: .4; padding: 2px 3px; filter: grayscale(1); }
+.api-lock:hover { opacity: .8; border-color: var(--border); }
+.api-lock.on { opacity: 1; filter: none; border-color: var(--accent); }

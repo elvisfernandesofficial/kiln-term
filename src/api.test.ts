@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  API_LIMITS, QUICK_PREFIX, diffLines, fill, jsonLines, jsonValueText, newApiPane, newEndpoint, newEnv, parseCurl, parseLine,
+  API_LIMITS, QUICK_PREFIX, diffLines, fill, jsonLines, jsonValueText, newApiPane, newEndpoint, newEnv, newVar, newIdentity, authParts, maskSecrets, redact, exportApi, remapApi, parseCurl, parseLine,
   prepare, pruneCards, runChecks, sanitizeApi, setVar, shellSplit, toCurl, varNameFor, varsIn, previousCard, type Card, type Env,
 } from "./api";
 
-const env = (vars: Record<string, string>): Env => ({ id: "e", name: "test", vars: Object.entries(vars).map(([k, v]) => ({ k, v })) });
+const env = (vars: Record<string, string>): Env => ({ id: "e", name: "test", vars: Object.entries(vars).map(([k, v]) => newVar(k, v)) });
 
 const last = <T,>(a: T[]): T => a[a.length - 1];
 
@@ -15,7 +15,7 @@ describe("variables", () => {
   });
   it("setVar adds or replaces", () => {
     const e = setVar(setVar(env({ a: "1" }), "a", "2"), "b", "3");
-    expect(e.vars).toEqual([{ k: "a", v: "2" }, { k: "b", v: "3" }]);
+    expect(e.vars.map((v) => [v.k, v.v])).toEqual([["a", "2"], ["b", "3"]]);
   });
   it("names a variable from the JSON key", () => {
     expect(varNameFor("user id")).toBe("user_id");
@@ -155,7 +155,7 @@ describe("reading saved data", () => {
     expect(a.endpoints[0]).toMatchObject({ id: "a", method: "GET", params: [{ k: "q", v: "", on: true }] });
     expect(a.endpoints[0].url).toHaveLength(API_LIMITS.url);
     expect(a.endpoints[0].checks).toEqual([{ t: "status", v: "200" }]);
-    expect(a.envs[0].vars).toEqual([{ k: "baseUrl", v: "http://h" }]);
+    expect(a.envs[0].vars.map((v) => [v.k, v.v])).toEqual([["baseUrl", "http://h"]]);
     expect(a.env).toBe("e1");
     expect(a.selected).toBe("a");
     expect(a.cards).toHaveLength(1);
@@ -170,6 +170,35 @@ describe("reading saved data", () => {
   });
   it("keeps blank names while someone is typing", () => {
     const a = sanitizeApi({ envs: [{ id: "e", name: "", vars: [{ k: "", v: "" }] }] })!;
-    expect(a.envs[0]).toEqual({ id: "e", name: "", vars: [{ k: "", v: "" }] });
+    expect(a.envs[0]).toMatchObject({ id: "e", name: "", vars: [{ k: "", v: "" }] });
+  });
+});
+
+describe("auth and secrets", () => {
+  const withIdentity = () => {
+    const api = newApiPane();
+    const id = { ...newIdentity("Bob"), kind: "bearer" as const };
+    return { ...api, identities: [...api.identities, id], identity: id.id, id };
+  };
+  it("builds bearer and basic headers", () => {
+    expect(authParts({ ...newIdentity("x"), kind: "bearer" }, "tok").headers).toEqual([["Authorization", "Bearer tok"]]);
+    expect(authParts({ ...newIdentity("x"), kind: "basic", user: "a" }, "b").headers[0][1]).toBe("Basic " + btoa("a:b"));
+  });
+  it("masks and redacts secret values", () => {
+    const e = { ...env({}), vars: [newVar("token", "", true), newVar("host", "h")] };
+    expect(maskSecrets(e, "<secret>")!.vars[0].v).toBe("<secret>");
+    expect(redact("x supersecret y", ["supersecret"])).not.toContain("supersecret");
+  });
+  it("export strips cards, secret values and credential headers", () => {
+    const a = withIdentity();
+    const ep = { ...newEndpoint(), headers: [{ k: "Authorization", v: "Bearer abc", on: true }] };
+    const out = exportApi({ ...a, endpoints: [ep], cards: [{ id: "c" } as unknown as Card] });
+    expect(out.cards ?? []).toEqual([]);
+    expect(JSON.stringify(out)).not.toContain("Bearer abc");
+  });
+  it("remapApi gives fresh ids", () => {
+    const a = withIdentity();
+    const b = remapApi(a, true);
+    expect(b.identities[1].id).not.toBe(a.identities[1].id);
   });
 });

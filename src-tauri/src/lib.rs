@@ -6,6 +6,7 @@ mod log;
 mod procs;
 mod pty;
 mod running;
+mod secrets;
 mod shells;
 mod ssh;
 mod store;
@@ -38,6 +39,10 @@ pub fn run() {
             files::pick_key_file,
             history::history_load,
             http::http_send,
+            secrets::secret_set,
+            secrets::secret_get,
+            secrets::secret_delete,
+            secrets::secret_exists,
             log::debug_log,
             log::debug_log_path,
             store::state_load,
