@@ -32,11 +32,11 @@ pub fn read_limited(path: &Path, max: u64) -> Result<String, String> {
 
 /// Ask where to save, then write `contents`. Returns the chosen path, or None if cancelled.
 #[tauri::command]
-pub async fn file_export(app: AppHandle, suggested_name: String, contents: String) -> Result<Option<String>, String> {
+pub async fn file_export(app: AppHandle, suggested_name: String, contents: String, title: Option<String>) -> Result<Option<String>, String> {
     let picked = app
         .dialog()
         .file()
-        .set_title("Export workspaces")
+        .set_title(title.unwrap_or_else(|| "Export workspaces".to_string()))
         .set_file_name(suggested_name)
         .add_filter("Kiln workspace file", &["json"])
         .blocking_save_file();
@@ -48,11 +48,11 @@ pub async fn file_export(app: AppHandle, suggested_name: String, contents: Strin
 
 /// Ask for a file and return its text (nothing is parsed or run here). None if cancelled.
 #[tauri::command]
-pub async fn file_import(app: AppHandle) -> Result<Option<PickedFile>, String> {
+pub async fn file_import(app: AppHandle, title: Option<String>) -> Result<Option<PickedFile>, String> {
     let picked = app
         .dialog()
         .file()
-        .set_title("Import workspaces")
+        .set_title(title.unwrap_or_else(|| "Import workspaces".to_string()))
         .add_filter("Kiln workspace file", &["json"])
         .blocking_pick_file();
     let Some(path) = picked else { return Ok(None) };
