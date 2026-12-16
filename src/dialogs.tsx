@@ -225,37 +225,47 @@ export function ReleaseNotesDialog({ version, notes, onClose }: { version: strin
   );
 }
 
-export function CloseWorkspaceDialog({ name, mode, busy, onConfirm, onClose }: { name: string; mode: "close" | "delete"; busy: BusyPane[]; onConfirm: () => void; onClose: () => void }) {
-  const del = mode === "delete";
+export function CloseWorkspaceDialog({ name, mode, busy, onConfirm, onClose }: { name: string; mode: "close" | "delete" | "deleteSaved"; busy: BusyPane[]; onConfirm: () => void; onClose: () => void }) {
+  const del = mode !== "close";
+  const running = busy.length > 0;
   return (
     <Modal
-      title={del ? `Delete "${name}"?` : `Close "${name}"?`}
+      title={del ? `Delete "${name}" permanently?` : `Close "${name}"?`}
       onClose={onClose}
       footer={
         <>
           <button className="btn" onClick={onClose} autoFocus>Cancel</button>
           <button className={`btn ${del ? "danger" : "primary"}`} onClick={onConfirm}>
-            {del ? "Stop programs and delete" : "Stop programs and close"}
+            {del ? (running ? "Stop programs and delete" : "Delete permanently") : "Stop programs and close"}
           </button>
         </>
       }
     >
-      <p>These programs are still running in this workspace and will be stopped:</p>
-      <ul className="busy-list">
-        {busy.map((b) => (
-          <li key={b.paneId}>
-            <strong>{b.tab}</strong>
-            {b.lines.map((l, i) => (
-              <div key={i} className="busy-line">{l}</div>
+      {del && (
+        <p>
+          This permanently deletes <strong>{name}</strong> with its tabs, split panes, folders and settings. <strong>This cannot be undone.</strong> To keep it for later, close it instead.
+        </p>
+      )}
+      {running && (
+        <>
+          <p>These programs are still running in this workspace and will be stopped:</p>
+          <ul className="busy-list">
+            {busy.map((b) => (
+              <li key={b.paneId}>
+                <strong>{b.tab}</strong>
+                {b.lines.map((l, i) => (
+                  <div key={i} className="busy-line">{l}</div>
+                ))}
+              </li>
             ))}
-          </li>
-        ))}
-      </ul>
-      <p className="muted">
-        {del
-          ? "The workspace and its saved layout will be removed for good."
-          : "The workspace stays in your saved list, with its tabs, folders and settings. Reopen it any time to start fresh terminals in the same folders."}
-      </p>
+          </ul>
+        </>
+      )}
+      {!del && (
+        <p className="muted">
+          The workspace stays in your saved list, with its tabs, folders and settings. Reopen it any time to start fresh terminals in the same folders.
+        </p>
+      )}
     </Modal>
   );
 }

@@ -1,4 +1,13 @@
 import { useState } from "react";
+
+function TrashIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 6.5v5M9.5 6.5v5" />
+    </svg>
+  );
+}
+
 import type { Action, Workspace } from "./state";
 import { EditableText } from "./EditableText";
 import { colorHex } from "./colors";
@@ -28,7 +37,7 @@ interface Props {
   saved: Workspace[];
   /** Close a workspace (asks first when programs are running there). */
   onCloseWorkspace: (id: string) => void;
-  /** Delete an open workspace (asks first when programs are running there). */
+  /** Delete an open workspace (always asks first). */
   onDeleteWorkspace: (id: string) => void;
   onOpenSaved: (id: string) => void;
   onDeleteSaved: (id: string) => void;
@@ -40,11 +49,9 @@ const hasStartup = (w: Workspace) => w.tabs.some((t) => leaves(t.root).some((l) 
 
 export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon, pickArt, themeId, collapsed, onToggleCollapse, saved, onCloseWorkspace, onDeleteWorkspace, onOpenSaved, onDeleteSaved, onShowSaved }: Props) {
   const accent = getTheme(themeId).ui.accent;
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [savedOpen, setSavedOpen] = useState(true);
   const [savedQuery, setSavedQuery] = useState("");
-  const [confirmSaved, setConfirmSaved] = useState<string | null>(null);
   const shownSaved = savedQuery.trim() ? fuzzyFilter(saved, savedQuery, (w) => w.name, 50) : saved;
 
   return (
@@ -75,7 +82,6 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
             }}
             onClick={() => dispatch({ type: "workspace/switch", id: w.id })}
             onDoubleClick={() => setRenaming(w.id)}
-            onMouseLeave={() => confirmDelete === w.id && setConfirmDelete(null)}
             style={
               (w.color || w.art
                 ? { ...(w.color ? { "--ws-color": colorHex(w.color) } : {}), ...(w.art ? { "--ws-art": artCssUrl(w.art, accent) } : {}) }
@@ -97,7 +103,7 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
                 { kind: "separator" },
                 { kind: "colors", current: w.color, onPick: (color) => dispatch({ type: "workspace/color", id: w.id, color }) },
                 { kind: "separator" },
-                { kind: "item", label: "Delete", danger: true, run: () => onDeleteWorkspace(w.id) },
+                { kind: "item", label: "Delete permanently…", danger: true, run: () => onDeleteWorkspace(w.id) },
               ])
             }
           >
@@ -105,6 +111,14 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
               <span className="rail-icon">
                 {w.icon ? <Icon id={w.icon} size={18} className="item-icon" /> : <span className="rail-letter">{(Array.from(w.name.trim())[0] ?? "?").toUpperCase()}</span>}
                 {hasStartup(w) && <span className={`rail-flag${w.startupUntrusted ? " blocked" : ""}`} />}
+                <button
+                  className="rail-close"
+                  title="Close workspace"
+                  aria-label={`Close workspace ${w.name}`}
+                  onClick={(e) => { e.stopPropagation(); onCloseWorkspace(w.id); }}
+                >
+                  ×
+                </button>
               </span>
             ) : (
               <>
@@ -136,20 +150,7 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
               >
                 ⧉
               </button>
-              <button title="Close workspace (keeps it saved)" onClick={(e) => { e.stopPropagation(); onCloseWorkspace(w.id); }}>⏏</button>
-              <button
-                className={confirmDelete === w.id ? "danger" : ""}
-                title={confirmDelete === w.id ? "Click again to delete" : "Delete"}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (confirmDelete === w.id) {
-                    setConfirmDelete(null);
-                    onDeleteWorkspace(w.id);
-                  } else setConfirmDelete(w.id);
-                }}
-              >
-                {confirmDelete === w.id ? "Delete?" : "✕"}
-              </button>
+              <button className="close-btn" title="Close workspace" aria-label={`Close workspace ${w.name}`} onClick={(e) => { e.stopPropagation(); onCloseWorkspace(w.id); }}>×</button>
             </span>
               </>
             )}
@@ -188,13 +189,12 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
                     style={(w.color ? { "--ws-color": colorHex(w.color) } : undefined) as React.CSSProperties | undefined}
                     title="Open this workspace"
                     onClick={() => onOpenSaved(w.id)}
-                    onMouseLeave={() => confirmSaved === w.id && setConfirmSaved(null)}
                     onContextMenu={(e) =>
                       openMenu(e, [
                         { kind: "item", label: "Open", run: () => onOpenSaved(w.id) },
                         { kind: "item", label: "Export workspace…", run: () => onExport(w.id) },
                         { kind: "separator" },
-                        { kind: "item", label: "Delete saved workspace…", danger: true, run: () => setConfirmSaved(w.id) },
+                        { kind: "item", label: "Delete permanently…", danger: true, run: () => onDeleteSaved(w.id) },
                       ])
                     }
                   >
@@ -204,17 +204,12 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
                     <span className="count">{w.tabs.length}</span>
                     <span className="item-actions">
                       <button
-                        className={confirmSaved === w.id ? "danger" : ""}
-                        title={confirmSaved === w.id ? "Click again to delete for good" : "Delete saved workspace"}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (confirmSaved === w.id) {
-                            setConfirmSaved(null);
-                            onDeleteSaved(w.id);
-                          } else setConfirmSaved(w.id);
-                        }}
+                        className="trash-btn"
+                        title="Delete permanently"
+                        aria-label={`Delete ${w.name} permanently`}
+                        onClick={(e) => { e.stopPropagation(); onDeleteSaved(w.id); }}
                       >
-                        {confirmSaved === w.id ? "Delete?" : "✕"}
+                        <TrashIcon />
                       </button>
                     </span>
                   </div>

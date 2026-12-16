@@ -76,7 +76,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Workspaces",
     keywords: "project group save switch sessions sidebar delete duplicate reorder drag",
     body:
-      "A workspace is a saved group of tabs for one project. Create as many as you like and switch between them in the sidebar. Each one remembers its tabs, split layout and folders, even after you close Kiln. Drag workspaces in the sidebar to reorder them, or right-click one for rename, duplicate, colour, icon and more.",
+      "A workspace is a saved group of tabs for one project. Create as many as you like and switch between them in the sidebar. Each one remembers its tabs, split layout and folders, even after you close Kiln. Drag workspaces in the sidebar to reorder them, or right-click one for rename, duplicate, colour, icon and more. The × on a workspace closes it (it moves to Saved workspaces, nothing is lost). To get rid of a workspace for good, close it first, then use the trash icon on it under Saved workspaces.",
     shortcuts: ["workspace.new", "workspace.next", "workspace.prev"],
     actions: [{ command: "workspace.new" }, { command: "ws.rename" }],
   },
@@ -85,7 +85,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Closing and saved workspaces",
     keywords: "close save saved reopen restore archive hide stop quit exit delete remove running processes warning keep later",
     body:
-      "Closing a workspace stops its terminals and takes it out of the main list, but keeps it saved: its tabs, split panes, folders, icons, colours, backgrounds, startup commands and SSH panes. Find it again under Saved workspaces in the sidebar, or search for it in the command palette. Opening it starts fresh terminals in the same folders, and runs its startup commands if they are allowed.\n\nIf a program is still running in the workspace (a server, a build, an SSH session), Kiln lists it first and only stops it when you confirm. Deleting a saved workspace is a separate step and removes it for good.\n\nQuitting Kiln does not close anything: workspaces that are open come back open next time, and saved ones stay saved. Saved workspaces are included when you export all workspaces.",
+      "Closing a workspace stops its terminals and takes it out of the main list, but keeps it saved: its tabs, split panes, folders, icons, colours, backgrounds, startup commands and SSH panes. Find it again under Saved workspaces in the sidebar, or search for it in the command palette. Opening it starts fresh terminals in the same folders, and runs its startup commands if they are allowed.\n\nIf a program is still running in the workspace (a server, a build, an SSH session), Kiln lists it first and only stops it when you confirm. Closing is the × button on a workspace (or its right-click menu). Deleting is a separate step: the trash icon on a saved workspace removes it for good, after a confirmation that names it. It cannot be undone.\n\nQuitting Kiln does not close anything: workspaces that are open come back open next time, and saved ones stay saved. Saved workspaces are included when you export all workspaces.",
     shortcuts: ["workspace.close", "workspace.saved"],
     actions: [{ command: "workspace.close" }, { command: "workspace.saved" }, { command: "ws.exportAll" }],
   },

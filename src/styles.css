@@ -29,6 +29,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .item-actions button { padding: 0 4px; border-radius: 4px; color: var(--dim); }
 .item-actions button:hover { color: var(--fg); background: var(--border); }
 .item-actions button.danger { color: #fff; background: #c0392b; }
+.item-actions .close-btn { font-size: 15px; line-height: 1; }
+.item-actions .trash-btn { display: flex; align-items: center; padding: 2px 4px; }
+.item-actions .trash-btn:hover { color: #fff; background: #c0392b; }
+.rail-close { display: none; position: absolute; top: -4px; right: -6px; width: 15px; height: 15px; padding: 0; border-radius: 50%; background: var(--border); color: var(--fg); font-size: 12px; line-height: 14px; text-align: center; }
+.rail-close:hover { background: var(--accent); color: var(--bg); }
+.workspace-item:hover .rail-close { display: block; }
 .new-workspace { margin: 8px; padding: 8px; border: 1px dashed var(--border); border-radius: 6px; color: var(--dim); }
 .new-workspace:hover { color: var(--accent); border-color: var(--accent); }
 
