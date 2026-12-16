@@ -3,7 +3,7 @@ import { cleanCwd } from "./cwd";
 import { sanitizePaneArt } from "./art";
 import { cleanStartup } from "./startup";
 import { cleanTarget, type SshTarget } from "./ssh";
-import { sanitizeApi, type ApiPane } from "./api";
+import { remapApi, sanitizeApi, type ApiPane } from "./api";
 
 export type SplitDir = "row" | "column";
 export type FocusDir = "left" | "right" | "up" | "down";
@@ -101,7 +101,7 @@ export function cloneTree(node: PaneNode, newId: () => string, idMap = new Map<s
     if (n.kind === "leaf") {
       const id = newId();
       idMap.set(n.id, id);
-      return { ...n, id };
+      return { ...n, id, ...(n.api ? { api: remapApi(n.api, true) } : {}) };
     }
     return { ...n, id: newId(), a: go(n.a), b: go(n.b) };
   };

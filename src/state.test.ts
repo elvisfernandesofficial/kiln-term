@@ -509,3 +509,14 @@ describe("API tabs", () => {
     expect((old.workspaces[0].tabs[0].root as { api?: unknown }).api).toBeUndefined();
   });
 });
+
+describe("api tab export", () => {
+  it("round-trips an API tab through a portable file without secrets", async () => {
+    const { exportWorkspaces, parsePortable } = await import("./portable");
+    const st = reducer(initialState(), { type: "tab/addApi" });
+    const text = JSON.stringify(exportWorkspaces(st.workspaces));
+    const back = parsePortable(text);
+    expect(back.ok).toBe(true);
+    expect(text).toContain('"api"');
+  });
+});

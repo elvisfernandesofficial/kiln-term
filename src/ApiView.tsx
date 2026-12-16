@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { runRequest } from "./apiSend";
+import { activeEnv, readSecret, runRequest } from "./apiSend";
+import { RunIcon } from "./ApiEditor";
+import { ApiAuthDialog } from "./ApiAuthDialog";
+import { saveSecret } from "./ApiSecretInput";
 import { ApiEditor } from "./ApiEditor";
 import { ApiEnvDialog } from "./ApiEnvDialog";
 import { ResultCard } from "./ApiCards";
 import {
-  QUICK_PREFIX, apiId, isQuick, newEndpoint, parseLine, prepare, pruneCards, setVar, toCurl, varNameFor,
+  QUICK_PREFIX, apiId, authParts, identityFor, isQuick, maskSecrets, newEndpoint, parseLine, prepare, pruneCards, setVar, toCurl, varNameFor,
   type ApiPane, type Card, type Endpoint,
 } from "./api";
 
@@ -56,6 +59,7 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
   const [line, setLine] = useState("");
   const [search, setSearch] = useState("");
   const [envOpen, setEnvOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [running, setRunning] = useState(0);
   const [toast, setToast] = useState("");
 
@@ -67,7 +71,25 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
     return () => ro.disconnect();
   }, []);
 
-  const env = api.envs.find((e) => e.id === api.env) ?? api.envs[0];
+  const env = activeEnv(api);
+  const identity = api.identities.find((i) => i.id === api.identity) ?? api.identities[0];
+
+  // A copy of a tab or workspace brings over the original's secrets the first time it is shown.
+  useEffect(() => {
+    const todo = apiRef.current.inherit;
+    if (!todo) return;
+    void (async () => {
+      for (const [to, from] of Object.entries(todo)) {
+        try {
+          const value = await readSecret(from);
+          if (value) await saveSecret(to, value);
+        } catch {
+          // The keychain was not available: the copy just has to have its secrets entered again.
+        }
+      }
+      commit(({ inherit: _done, ...rest }) => rest);
+    })();
+  }, [commit]);
   const saved = api.endpoints.find((e) => e.id === api.selected);
   const draft = saved ? drafts[saved.id] ?? saved : undefined;
   const dirty = !!saved && !!drafts[saved.id] && JSON.stringify(drafts[saved.id]) !== JSON.stringify(saved);
@@ -90,10 +112,8 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
     async (ep: Endpoint) => {
       setRunning((n) => n + 1);
       setView("results");
-      const current = apiRef.current;
-      const e = current.envs.find((x) => x.id === current.env) ?? current.envs[0];
       try {
-        addCard(await runRequest(ep, e));
+        addCard(await runRequest(ep, apiRef.current));
       } finally {
         setRunning((n) => n - 1);
       }
@@ -149,9 +169,11 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
   };
 
   const curlOf = (c: Card) => {
-    const e = apiRef.current.envs.find((x) => x.name === c.env) ?? env;
-    const p = prepare(c.ep, e);
-    return toCurl(p);
+    // Secrets are shown as <secret>, never copied out of the keychain.
+    const current = apiRef.current;
+    const e = current.envs.find((x) => x.name === c.env) ?? env;
+    const who = identityFor(c.ep, current);
+    return toCurl(prepare(c.ep, maskSecrets(e, "<secret>"), who && who.kind !== "none" ? authParts(who, "<secret>") : undefined));
   };
 
   const pick = (key: string | undefined, value: string) => {
@@ -176,6 +198,11 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
           {api.envs.map((e) => <option key={e.id} value={e.id}>{e.name || "unnamed"}</option>)}
         </select>
         <button className="api-btn" onClick={() => setEnvOpen(true)}>Environments…</button>
+        <span className="api-dim">as</span>
+        <select className="api-chip" value={identity.id} aria-label="Identity" onChange={(e) => commit((a) => ({ ...a, identity: e.target.value }))}>
+          {api.identities.map((i) => <option key={i.id} value={i.id}>{i.name || "unnamed"}</option>)}
+        </select>
+        <button className="api-btn" onClick={() => setAuthOpen(true)}>Auth…</button>
         <span className="api-sp" />
         {narrow && (
           <div className="api-switch" role="tablist">
@@ -221,6 +248,8 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
                 preview={preview.url}
                 missing={preview.missing}
                 envName={env.name || "this environment"}
+                identities={api.identities}
+                activeIdentity={identity.name || "unnamed"}
                 dirty={dirty}
                 running={running > 0}
                 onChange={(ep) => setDrafts((d) => ({ ...d, [ep.id]: ep }))}
@@ -289,9 +318,10 @@ export function ApiView({ api, onChange, onFocusPane }: Props) {
             onChange={(e) => setLine(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); sendLine(); } }}
           />
-          <button className="api-run" disabled={!line.trim()} onClick={sendLine}>Send ↵</button>
+          <button className="api-run" disabled={!line.trim()} onClick={sendLine} title="Send (Enter)" aria-label="Send"><RunIcon /></button>
         </div>
       </div>
+      {authOpen && <ApiAuthDialog api={api} onChange={(identities, active) => commit((a) => ({ ...a, identities, identity: active }))} onClose={() => setAuthOpen(false)} />}
       {envOpen && <ApiEnvDialog envs={api.envs} active={api.env} onChange={(envs, active) => commit((a) => ({ ...a, envs, env: active }))} onClose={() => setEnvOpen(false)} />}
     </div>
   );

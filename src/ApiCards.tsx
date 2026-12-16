@@ -65,7 +65,7 @@ export function ResultCard({ card: c, cards, onRun, onEdit, onPin, onRemove, onP
           </span>
         )}
         <span className="api-sp" />
-        <span className="api-dim">{c.env}</span>
+        <span className="api-dim">{c.who ? `${c.who} @ ${c.env}` : c.env}</span>
         <button className="api-x" title="Remove this result" aria-label="Remove this result" onClick={() => onRemove(c)}>×</button>
       </div>
       {c.sent && <pre className="api-pre api-dim">↳ sent {c.sent.length > 400 ? c.sent.slice(0, 400) + "…" : c.sent}</pre>}

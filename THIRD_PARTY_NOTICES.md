@@ -75,3 +75,7 @@ SOFTWARE.
 ## HTTP client (`reqwest`)
 
 The API tab sends its requests with [reqwest](https://github.com/seanmonstar/reqwest) (MIT or Apache-2.0, at your option), using the operating system's trusted certificates. It was already part of Kiln through the updater; the API tab now uses it directly. Nothing is sent anywhere except the requests you run.
+
+## Keychain access (`keyring`)
+
+Secrets typed into the API tab are stored with [keyring](https://github.com/open-source-cooperative/keyring-rs) (MIT or Apache-2.0, at your option), which uses Windows Credential Manager, the macOS Keychain or the Linux Secret Service. They are never written to Kiln's own files.

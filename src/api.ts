@@ -52,11 +52,31 @@ export interface Endpoint {
   headers: KV[];
   body: string;
   checks: Check[];
+  /** Who this endpoint is sent as: the tab's current identity, nobody, or one identity always. */
+  auth: "inherit" | "none" | string;
 }
 
 export interface EnvVar {
+  /** Names this variable's secret in the keychain. */
+  id: string;
   k: string;
+  /** Empty for a secret variable: its value is in the OS keychain, never in saved files. */
   v: string;
+  secret?: boolean;
+}
+
+export type AuthKind = "none" | "bearer" | "basic" | "apikey";
+
+/** Someone you can call the API as. The token, password or key itself is in the keychain. */
+export interface Identity {
+  id: string;
+  name: string;
+  kind: AuthKind;
+  /** Basic auth user name (not secret). */
+  user?: string;
+  /** API key name, such as X-API-Key. */
+  keyName?: string;
+  keyIn?: "header" | "query";
 }
 
 export interface Env {
@@ -82,6 +102,8 @@ export interface Card {
   sent: string;
   /** Environment name at the time. */
   env: string;
+  /** Name of the identity it was sent as, if any. */
+  who?: string;
   status?: number;
   statusText?: string;
   ms: number;
@@ -104,7 +126,15 @@ export interface ApiPane {
   env: string;
   /** Id of the endpoint open in the editor. */
   selected?: string;
+  identities: Identity[];
+  /** Id of the identity in use ("as"). */
+  identity: string;
   cards: Card[];
+  /**
+   * Set on a copy of a tab or workspace: keychain name of each secret here -> the original's.
+   * The first time the copy is shown it copies those secrets, so deleting one side never touches the other.
+   */
+  inherit?: Record<string, string>;
 }
 
 let counter = 0;
@@ -112,16 +142,35 @@ export const apiId = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function newEndpoint(over: Partial<Endpoint> = {}): Endpoint {
-  return { id: apiId(), name: "New endpoint", group: "General", method: "GET", url: "{{baseUrl}}/", notes: "", params: [], headers: [], body: "", checks: [], ...over };
+  return { id: apiId(), name: "New endpoint", group: "General", method: "GET", url: "{{baseUrl}}/", notes: "", params: [], headers: [], body: "", checks: [], auth: "inherit", ...over };
 }
 
+export const newVar = (k = "", v = "", secret = false): EnvVar => ({ id: apiId(), k, v, ...(secret ? { secret: true } : {}) });
+
 export function newEnv(name = "local", baseUrl = "http://localhost:3000"): Env {
-  return { id: apiId(), name, vars: [{ k: "baseUrl", v: baseUrl }] };
+  return { id: apiId(), name, vars: [newVar("baseUrl", baseUrl)] };
+}
+
+export function newIdentity(name = "No auth", kind: AuthKind = "none"): Identity {
+  return { id: apiId(), name, kind };
 }
 
 export function newApiPane(): ApiPane {
   const env = newEnv();
-  return { endpoints: [], envs: [env], env: env.id, cards: [] };
+  const who = newIdentity();
+  return { endpoints: [], envs: [env], env: env.id, identities: [who], identity: who.id, cards: [] };
+}
+
+/** Keychain names. */
+export const identitySecret = (id: string): string => `identity:${id}`;
+export const varSecret = (id: string): string => `var:${id}`;
+
+/** The identity an endpoint is sent as, or undefined for none. */
+export function identityFor(ep: Pick<Endpoint, "auth">, api: Pick<ApiPane, "identities" | "identity">): Identity | undefined {
+  if (ep.auth === "none") return undefined;
+  const id = ep.auth === "inherit" ? api.identity : ep.auth;
+  const who = api.identities.find((i) => i.id === id) ?? (ep.auth === "inherit" ? undefined : api.identities.find((i) => i.id === api.identity));
+  return who && who.kind !== "none" ? who : undefined;
 }
 
 // ---------- variables ----------
@@ -165,8 +214,57 @@ export function looksLikeJson(text: string): boolean {
   }
 }
 
-/** Turn an endpoint and an environment into what is sent. */
-export function prepare(ep: Endpoint, env: Env | undefined): Prepared {
+/** What an identity adds to a request. */
+export interface AuthParts {
+  headers: [string, string][];
+  query: [string, string][];
+}
+
+const utf8Base64 = (text: string): string => {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+};
+
+/** The headers or query value an identity sends, given its secret (token, password or key). */
+export function authParts(who: Identity, secret: string): AuthParts {
+  const none: AuthParts = { headers: [], query: [] };
+  switch (who.kind) {
+    case "bearer":
+      return { ...none, headers: [["Authorization", `Bearer ${secret}`]] };
+    case "basic":
+      return { ...none, headers: [["Authorization", `Basic ${utf8Base64(`${who.user ?? ""}:${secret}`)}`]] };
+    case "apikey":
+      return who.keyIn === "query" ? { ...none, query: [[who.keyName || "api_key", secret]] } : { ...none, headers: [[who.keyName || "X-API-Key", secret]] };
+    default:
+      return none;
+  }
+}
+
+/** An environment with its secret variables filled from `values` (by variable id); ones with no value are left out so they count as missing. */
+export function withSecrets(env: Env | undefined, values: ReadonlyMap<string, string>): Env | undefined {
+  if (!env) return env;
+  return { ...env, vars: env.vars.flatMap((v) => (!v.secret ? [v] : values.get(v.id) ? [{ ...v, v: values.get(v.id) as string }] : [])) };
+}
+
+/** An environment where every secret variable shows `shown` instead of its value, for cards and copied curl. */
+export function maskSecrets(env: Env | undefined, shown: string): Env | undefined {
+  return env && { ...env, vars: env.vars.map((v) => (v.secret ? { ...v, v: shown } : v)) };
+}
+
+/** Replace every occurrence of a secret value in a text. Very short secrets are left alone so ordinary text is not mangled. */
+export function redact(text: string, secrets: readonly string[], shown = "••••"): string {
+  let out = text;
+  for (const secret of secrets) {
+    if (secret.length < 4) continue;
+    for (const form of new Set([secret, encodeURIComponent(secret)])) out = out.split(form).join(shown);
+  }
+  return out;
+}
+
+/** Turn an endpoint and an environment into what is sent. `auth` is added unless the endpoint already sets that header. */
+export function prepare(ep: Endpoint, env: Env | undefined, auth?: AuthParts): Prepared {
   const vars = varMap(env);
   const used = new Set<string>();
   const use = (t: string) => {
@@ -177,8 +275,11 @@ export function prepare(ep: Endpoint, env: Env | undefined): Prepared {
   const query = enabled(ep.params)
     .map((p) => `${encodeURIComponent(use(p.k))}=${encodeURIComponent(use(p.v))}`)
     .join("&");
-  if (query) url += (url.includes("?") ? "&" : "?") + query;
+  const authQuery = (auth?.query ?? []).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+  const both = [query, authQuery].filter(Boolean).join("&");
+  if (both) url += (url.includes("?") ? "&" : "?") + both;
   const headers: [string, string][] = enabled(ep.headers).map((h) => [use(h.k.trim()), use(h.v)]);
+  for (const [k, v] of auth?.headers ?? []) if (!hasHeader(headers, k)) headers.push([k, v]);
   const canHaveBody = ep.method !== "GET" && ep.method !== "HEAD";
   const body = canHaveBody && ep.body.trim() ? use(ep.body) : undefined;
   if (body !== undefined && !hasHeader(headers, "content-type") && looksLikeJson(body)) headers.push(["Content-Type", "application/json"]);
@@ -404,7 +505,7 @@ export function varNameFor(key: string | undefined): string {
 /** Set (or add) a variable in an environment. */
 export function setVar(env: Env, name: string, value: string): Env {
   const has = env.vars.some((v) => v.k.trim() === name);
-  const vars = has ? env.vars.map((v) => (v.k.trim() === name ? { ...v, v: value } : v)) : [...env.vars, { k: name, v: value }];
+  const vars = has ? env.vars.map((v) => (v.k.trim() === name ? { ...v, v: value } : v)) : [...env.vars, newVar(name, value)];
   return { ...env, vars };
 }
 
@@ -444,13 +545,38 @@ export function sanitizeEndpoint(raw: unknown): Endpoint | null {
     checks: Array.isArray(raw.checks)
       ? raw.checks.slice(0, API_LIMITS.checks).flatMap((c) => (isObj(c) && CHECKS.includes(c.t as CheckKind) ? [{ t: c.t as CheckKind, v: text(c.v, 500) }] : []))
       : [],
+    auth: raw.auth === "none" ? "none" : typeof raw.auth === "string" && ID_OK.test(raw.auth) && raw.auth !== "inherit" ? raw.auth : "inherit",
   };
+}
+
+/** Ids that name keychain entries must be plain, so anything else is replaced. */
+const ID_OK = /^[A-Za-z0-9_-]{1,100}$/;
+const safeId = (v: unknown): string => (typeof v === "string" && ID_OK.test(v) ? v : apiId());
+const KINDS: readonly AuthKind[] = ["none", "bearer", "basic", "apikey"];
+
+function sanitizeIdentity(raw: unknown): Identity | null {
+  if (!isObj(raw)) return null;
+  const kind = KINDS.includes(raw.kind as AuthKind) ? (raw.kind as AuthKind) : "none";
+  const who: Identity = { id: safeId(raw.id), name: text(raw.name, API_LIMITS.name), kind };
+  const user = text(raw.user, API_LIMITS.name).trim();
+  if (user && kind === "basic") who.user = user;
+  const keyName = text(raw.keyName, API_LIMITS.name).trim();
+  if (kind === "apikey") {
+    if (keyName) who.keyName = keyName;
+    who.keyIn = raw.keyIn === "query" ? "query" : "header";
+  }
+  return who;
 }
 
 function sanitizeEnv(raw: unknown): Env | null {
   if (!isObj(raw) || typeof raw.id !== "string" || !raw.id) return null;
   const vars = Array.isArray(raw.vars)
-    ? raw.vars.slice(0, API_LIMITS.vars).flatMap((v) => (isObj(v) && typeof v.k === "string" ? [{ k: text(v.k, API_LIMITS.name), v: text(v.v, API_LIMITS.value, true) }] : []))
+    ? raw.vars.slice(0, API_LIMITS.vars).flatMap((v): EnvVar[] => {
+        if (!isObj(v) || typeof v.k !== "string") return [];
+        // A secret variable never carries its value in a file, whatever the file says.
+        const secret = v.secret === true;
+        return [{ id: safeId(v.id), k: text(v.k, API_LIMITS.name), v: secret ? "" : text(v.v, API_LIMITS.value, true), ...(secret ? { secret: true } : {}) }];
+      })
     : [];
   // Blank names and rows are kept: the editor needs them while someone is still typing.
   return { id: raw.id.slice(0, 100), name: text(raw.name, API_LIMITS.name), vars };
@@ -472,6 +598,7 @@ function sanitizeCard(raw: unknown): Card | null {
     url: text(raw.url, API_LIMITS.url),
     sent: text(raw.sent, API_LIMITS.body, true),
     env: text(raw.env, API_LIMITS.name),
+    who: raw.who ? text(raw.who, API_LIMITS.name) : undefined,
     status,
     statusText: raw.statusText ? text(raw.statusText, 100) : undefined,
     ms: num(raw.ms),
@@ -496,9 +623,98 @@ export function sanitizeApi(raw: unknown): ApiPane | undefined {
   const endpoints = (Array.isArray(raw.endpoints) ? raw.endpoints : []).slice(0, API_LIMITS.endpoints).map(sanitizeEndpoint).filter(unique);
   const envs = (Array.isArray(raw.envs) ? raw.envs : []).slice(0, API_LIMITS.envs).map(sanitizeEnv).filter(unique);
   if (envs.length === 0) envs.push(newEnv());
+  const taken = new Set<string>();
+  const identities = (Array.isArray(raw.identities) ? raw.identities : []).slice(0, API_LIMITS.envs).map(sanitizeIdentity).filter((i): i is Identity => !!i && !taken.has(i.id) && !!taken.add(i.id));
+  if (identities.length === 0) identities.push(newIdentity());
   const cards = pruneCards((Array.isArray(raw.cards) ? raw.cards : []).slice(0, API_LIMITS.cards * 2).map(sanitizeCard).filter((c): c is Card => !!c));
   const selected = endpoints.some((e) => e.id === raw.selected) ? (raw.selected as string) : undefined;
-  return { endpoints, envs, env: envs.some((e) => e.id === raw.env) ? (raw.env as string) : envs[0].id, selected, cards };
+  const inherit = sanitizeInherit(raw.inherit);
+  return {
+    endpoints,
+    envs,
+    env: envs.some((e) => e.id === raw.env) ? (raw.env as string) : envs[0].id,
+    selected,
+    identities,
+    identity: identities.some((i) => i.id === raw.identity) ? (raw.identity as string) : identities[0].id,
+    cards,
+    ...(inherit ? { inherit } : {}),
+  };
+}
+
+const KEY_OK = /^(identity|var):[A-Za-z0-9_-]{1,100}$/;
+
+function sanitizeInherit(raw: unknown): Record<string, string> | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [to, from] of Object.entries(raw).slice(0, 2 * API_LIMITS.vars)) if (KEY_OK.test(to) && typeof from === "string" && KEY_OK.test(from)) out[to] = from;
+  return Object.keys(out).length ? out : undefined;
+}
+
+// ---------- copies and export ----------
+
+/**
+ * A copy of a pane's data with new ids everywhere (endpoints, environments, variables, identities),
+ * references kept in step. With `keepSecrets`, records which keychain entries to copy from the original.
+ */
+export function remapApi(api: ApiPane, keepSecrets: boolean): ApiPane {
+  const ids = new Map<string, string>();
+  const fresh = (old: string): string => {
+    const id = apiId();
+    ids.set(old, id);
+    return id;
+  };
+  const inherit: Record<string, string> = {};
+  const identities = api.identities.map((i) => {
+    const id = fresh(i.id);
+    if (keepSecrets && i.kind !== "none") inherit[identitySecret(id)] = identitySecret(i.id);
+    return { ...i, id };
+  });
+  const envs = api.envs.map((e) => ({
+    ...e,
+    id: fresh(e.id),
+    vars: e.vars.map((v) => {
+      const id = fresh(v.id);
+      if (keepSecrets && v.secret) inherit[varSecret(id)] = varSecret(v.id);
+      return { ...v, id };
+    }),
+  }));
+  const endpoints = api.endpoints.map((e) => ({ ...e, id: fresh(e.id), auth: e.auth === "inherit" || e.auth === "none" ? e.auth : ids.get(e.auth) ?? "inherit" }));
+  const cards = api.cards.map((c) => ({ ...c, id: apiId(), ep: { ...c.ep, id: isQuick(c.ep) ? c.ep.id : ids.get(c.ep.id) ?? c.ep.id, auth: c.ep.auth === "inherit" || c.ep.auth === "none" ? c.ep.auth : ids.get(c.ep.auth) ?? "inherit" } }));
+  return {
+    endpoints,
+    envs,
+    env: ids.get(api.env) ?? envs[0].id,
+    selected: api.selected ? ids.get(api.selected) : undefined,
+    identities,
+    identity: ids.get(api.identity) ?? identities[0].id,
+    cards,
+    ...(keepSecrets && Object.keys(inherit).length ? { inherit } : {}),
+  };
+}
+
+/** Names whose values are credentials, so they are left out of exported files. */
+const SENSITIVE_NAME = /^(authorization|proxy-authorization|cookie|set-cookie)$|token|secret|passw|api[-_]?key|apikey|^auth$|credential|session[-_]?id/i;
+export const isSensitiveName = (name: string): boolean => SENSITIVE_NAME.test(name.trim());
+
+/** A value that only points at a variable, such as {{token}}, is safe to export. */
+const isReference = (v: string): boolean => /^\s*(Bearer\s+|Basic\s+)?\{\{\s*[\w.-]+\s*\}\}\s*$/i.test(v);
+
+const scrubRows = (rows: KV[]): KV[] => rows.map((r) => (isSensitiveName(r.k) && r.v && !isReference(r.v) ? { ...r, v: "" } : r));
+
+/**
+ * The part of an API pane that is safe to put in an export file: no results, no keychain secrets (they
+ * were never in the data), and the values of credential-like headers and parameters blanked.
+ */
+export function exportApi(api: ApiPane): ApiPane {
+  return {
+    endpoints: api.endpoints.map((e) => ({ ...e, params: scrubRows(e.params), headers: scrubRows(e.headers) })),
+    envs: api.envs.map((e) => ({ ...e, vars: e.vars.map((v) => (v.secret || (isSensitiveName(v.k) && v.v) ? { ...v, v: "", secret: true } : v)) })),
+    env: api.env,
+    selected: api.selected,
+    identities: api.identities,
+    identity: api.identity,
+    cards: [],
+  };
 }
 
 // ---------- showing a JSON answer ----------

@@ -7,6 +7,7 @@
 import { isColorId } from "./colors";
 import { cleanCwd } from "./cwd";
 import { leaves, type Leaf, type PaneNode } from "./panes";
+import { exportApi, remapApi, sanitizeApi, type ApiPane } from "./api";
 import { sanitizeIcon } from "./icons";
 import { cleanStartup } from "./startup";
 import { sanitizeArt, sanitizePaneArt } from "./art";
@@ -26,7 +27,7 @@ export const LIMITS = {
 };
 
 export type PortableNode =
-  | { kind: "leaf"; cwd?: string; shell?: string; startup?: string; art?: string; focus?: boolean }
+  | { kind: "leaf"; cwd?: string; shell?: string; startup?: string; art?: string; api?: ApiPane; focus?: boolean }
   | { kind: "split"; dir: "row" | "column"; ratio: number; a: PortableNode; b: PortableNode };
 
 export interface PortableTab {
@@ -61,6 +62,12 @@ export interface PortableFile {
 function exportNode(n: PaneNode, focusId: string): PortableNode {
   if (n.kind === "leaf") {
     const out: PortableNode = { kind: "leaf" };
+    if (n.api) {
+      // API tabs travel without secrets and without saved results.
+      out.api = exportApi(n.api);
+      if (n.id === focusId) out.focus = true;
+      return out;
+    }
     if (n.cwd) out.cwd = n.cwd;
     if (n.shell) out.shell = n.shell;
     if (n.startup) out.startup = n.startup;
@@ -133,6 +140,12 @@ function parseNode(raw: unknown, where: string, count: { n: number }, depth = 0)
   if (raw.kind === "leaf") {
     if (++count.n > LIMITS.panes) return fail(`${where}: more than ${LIMITS.panes} panes in one tab.`);
     const leaf: PortableNode = { kind: "leaf" };
+    const api = sanitizeApi(raw.api);
+    if (api) {
+      leaf.api = exportApi(api);
+      if (raw.focus === true) leaf.focus = true;
+      return leaf;
+    }
     const cwd = cleanCwd(raw.cwd);
     if (cwd) leaf.cwd = cwd;
     const shell = cleanText(raw.shell, LIMITS.shell);
@@ -262,6 +275,10 @@ export function missingShells(file: PortableFile, available: string[]): string[]
 function buildNode(n: PortableNode, shells: Set<string> | null): { node: PaneNode; focus?: string } {
   if (n.kind === "leaf") {
     const leaf: Leaf = { kind: "leaf", id: uid() };
+    if (n.api) {
+      leaf.api = remapApi(n.api, false);
+      return { node: leaf, focus: n.focus ? leaf.id : undefined };
+    }
     if (n.cwd) leaf.cwd = n.cwd;
     // A shell this machine does not have falls back to the default shell.
     if (n.shell && (!shells || shells.has(n.shell))) leaf.shell = n.shell;

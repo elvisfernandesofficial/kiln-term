@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { METHODS, API_LIMITS, type Check, type CheckKind, type Endpoint, type KV, type Method } from "./api";
+import { METHODS, API_LIMITS, type Check, type CheckKind, type Endpoint, type Identity, type KV, type Method } from "./api";
 
-type Tab = "about" | "params" | "headers" | "body" | "checks";
+type Tab = "about" | "params" | "headers" | "body" | "auth" | "checks";
 
 interface Props {
   ep: Endpoint;
@@ -11,6 +11,9 @@ interface Props {
   /** Variables used here that the environment does not set. */
   missing: string[];
   envName: string;
+  identities: Identity[];
+  /** Name of the identity the tab is currently "as". */
+  activeIdentity: string;
   dirty: boolean;
   running: boolean;
   onRun: () => void;
@@ -38,7 +41,7 @@ function Rows({ rows, onChange, keyLabel = "name", valueLabel = "value" }: { row
 
 const CHECK_LABELS: Record<CheckKind, string> = { status: "Status is", has: "Body contains", ms: "Faster than (ms)" };
 
-export function ApiEditor({ ep, onChange, preview, missing, envName, dirty, running, onRun, onSave, onDelete, onManageEnv }: Props) {
+export function ApiEditor({ ep, onChange, preview, missing, envName, identities, activeIdentity, dirty, running, onRun, onSave, onDelete, onManageEnv }: Props) {
   const [tab, setTab] = useState<Tab>("about");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = (patch: Partial<Endpoint>) => onChange({ ...ep, ...patch });
@@ -48,6 +51,7 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, dirty, runn
     ["params", "Params", count(ep.params.filter((r) => r.on && r.k).length)],
     ["headers", "Headers", count(ep.headers.filter((r) => r.on && r.k).length)],
     ["body", "Body", ep.body.trim() ? <b className="api-count">•</b> : null],
+    ["auth", "Auth", ep.auth !== "inherit" ? <b className="api-count">•</b> : null],
     ["checks", "Checks", count(ep.checks.length)],
   ];
   const setCheck = (i: number, patch: Partial<Check>) => set({ checks: ep.checks.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
@@ -63,7 +67,7 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, dirty, runn
             {METHODS.map((m) => <option key={m}>{m}</option>)}
           </select>
           <input value={ep.url} aria-label="Address" placeholder="{{baseUrl}}/path" spellCheck={false} onChange={(e) => set({ url: e.target.value })} />
-          <button className="api-run" disabled={running} onClick={onRun} title="Send (Ctrl+Enter)">{running ? "…" : "Run"}</button>
+          <button className="api-run" disabled={running} onClick={onRun} title="Run (Ctrl+Enter)" aria-label="Run">{running ? <span className="api-spin" /> : <RunIcon />}</button>
         </div>
         <div className="api-preview">
           {missing.length > 0 ? (
@@ -110,6 +114,19 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, dirty, runn
             <div className="api-dim api-lbl">Use {"{{variables}}"} anywhere. JSON gets a Content-Type header for you. Not sent with GET or HEAD.</div>
           </>
         )}
+        {tab === "auth" && (
+          <>
+            <div className="api-row">
+              <label>Send as</label>
+              <select value={ep.auth} aria-label="Send as" onChange={(e) => set({ auth: e.target.value })}>
+                <option value="inherit">This tab’s identity (now: {activeIdentity})</option>
+                <option value="none">No auth for this endpoint</option>
+                {identities.filter((i) => i.kind !== "none").map((i) => <option key={i.id} value={i.id}>Always {i.name || "unnamed"}</option>)}
+              </select>
+            </div>
+            <div className="api-dim api-lbl">Manage identities and their secrets under Auth… at the top. An Authorization header you add yourself under Headers wins over this.</div>
+          </>
+        )}
         {tab === "checks" && (
           <>
             {ep.checks.map((c, i) => (
@@ -127,5 +144,14 @@ export function ApiEditor({ ep, onChange, preview, missing, envName, dirty, runn
         )}
       </div>
     </div>
+  );
+}
+
+/** A bare chevron: "go". */
+export function RunIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m9 6 6 6-6 6" />
+    </svg>
   );
 }
