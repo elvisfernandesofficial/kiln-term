@@ -50,7 +50,12 @@ function Main({ initial }: { initial: AppState }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [renamingTab, setRenamingTab] = useState<string | null>(null);
-  const [renamingWs, setRenamingWs] = useState<string | null>(null);
+  const [renamingWs, setRenamingWsRaw] = useState<string | null>(null);
+  // Renaming needs room for a text box, so expand a collapsed sidebar first.
+  const setRenamingWs = (id: string | null) => {
+    setRenamingWsRaw(id);
+    if (id && settings.sidebarCollapsed) dispatch({ type: "settings/update", patch: { sidebarCollapsed: false } });
+  };
   const [iconTarget, setIconTarget] = useState<IconTarget | null>(null);
   const [artTarget, setArtTarget] = useState<ArtTarget | null>(null);
   const pickArt = useCallback((t: ArtTarget) => { setArtTarget(t); setOverlay("art"); }, []);
@@ -259,6 +264,7 @@ function Main({ initial }: { initial: AppState }) {
         case "font.increase": dispatch({ type: "settings/update", patch: { fontSize: s.settings.fontSize + 1 } }); break;
         case "font.decrease": dispatch({ type: "settings/update", patch: { fontSize: s.settings.fontSize - 1 } }); break;
         case "settings.open": setOverlay("settings"); break;
+        case "sidebar.collapse": dispatch({ type: "settings/update", patch: { sidebarCollapsed: !s.settings.sidebarCollapsed, sidebarVisible: true } }); break;
         case "sidebar.toggle": dispatch({ type: "settings/update", patch: { sidebarVisible: !s.settings.sidebarVisible } }); break;
       }
     },
@@ -372,7 +378,7 @@ function Main({ initial }: { initial: AppState }) {
 
   return (
     <div className="app">
-      {settings.sidebarVisible && <Sidebar workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
+      {settings.sidebarVisible && <Sidebar collapsed={settings.sidebarCollapsed} onToggleCollapse={() => dispatch({ type: "settings/update", patch: { sidebarCollapsed: !settings.sidebarCollapsed } })} workspaces={state.workspaces} activeId={active.id} dispatch={dispatch} renaming={renamingWs} setRenaming={setRenamingWs} openMenu={openMenu} onExport={(id) => void exportWs([id])} onImport={() => void importWs()} onReviewStartup={(id) => { setReviewWs(id); setOverlay("review"); }} pickIcon={pickIcon} pickArt={pickArt} themeId={settings.themeId} />}
       <main className="main">
         <TabBar tabs={active.tabs} activeId={activeTabId} dispatch={dispatch} renaming={renamingTab} setRenaming={setRenamingTab} openMenu={openMenu} shells={shells} sshProfiles={settings.sshProfiles} onConnectSsh={connectSsh} onManageSsh={() => setOverlay("ssh")} startupBlocked={!!active.startupUntrusted} onEditStartup={editStartup} pickIcon={pickIcon} />
         {active.startupUntrusted && active.tabs.some((t) => leaves(t.root).some((l) => l.startup)) && (

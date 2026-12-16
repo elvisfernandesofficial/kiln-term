@@ -21,23 +21,36 @@ interface Props {
   pickIcon: (target: { kind: "workspace"; id: string }) => void;
   pickArt: (target: { kind: "workspace"; id: string }) => void;
   themeId: string;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
 const hasStartup = (w: Workspace) => w.tabs.some((t) => leaves(t.root).some((l) => l.startup));
 
-export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon, pickArt, themeId }: Props) {
+export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon, pickArt, themeId, collapsed, onToggleCollapse }: Props) {
   const accent = getTheme(themeId).ui.accent;
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-title">Workspaces</div>
+    <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
+      <div className="sidebar-head">
+        {!collapsed && <div className="sidebar-title">Workspaces</div>}
+        <button
+          className="sidebar-collapse"
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar to icons"}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar to icons"}
+          onClick={onToggleCollapse}
+        >
+          {collapsed ? "»" : "«"}
+        </button>
+      </div>
       <div className="workspace-list">
         {workspaces.map((w, i) => (
           <div
             key={w.id}
             className={`workspace-item${w.id === activeId ? " active" : ""}`}
+            title={collapsed ? `${w.name} (${w.tabs.length} ${w.tabs.length === 1 ? "tab" : "tabs"})` : undefined}
             draggable={renaming !== w.id}
             onDragStart={() => setDragFrom(i)}
             onDragOver={(e) => e.preventDefault()}
@@ -72,6 +85,13 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
               ])
             }
           >
+            {collapsed ? (
+              <span className="rail-icon">
+                {w.icon ? <Icon id={w.icon} size={18} className="item-icon" /> : <span className="rail-letter">{(Array.from(w.name.trim())[0] ?? "?").toUpperCase()}</span>}
+                {hasStartup(w) && <span className={`rail-flag${w.startupUntrusted ? " blocked" : ""}`} />}
+              </span>
+            ) : (
+              <>
             {w.color && <span className="color-dot" />}
             {w.icon && <Icon id={w.icon} size={14} className="item-icon" />}
             <EditableText
@@ -114,15 +134,19 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
                 {confirmDelete === w.id ? "Delete?" : "✕"}
               </button>
             </span>
+              </>
+            )}
           </div>
         ))}
       </div>
-      <button className="new-workspace" onClick={() => dispatch({ type: "workspace/create" })}>
-        + New workspace
+      <button className="new-workspace" title="New workspace" aria-label="New workspace" onClick={() => dispatch({ type: "workspace/create" })}>
+        {collapsed ? "+" : "+ New workspace"}
       </button>
-      <button className="new-workspace" onClick={onImport}>
-        Import workspace…
-      </button>
+      {!collapsed && (
+        <button className="new-workspace" onClick={onImport}>
+          Import workspace…
+        </button>
+      )}
     </aside>
   );
 }

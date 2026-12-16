@@ -73,7 +73,7 @@ From the first version with this feature onward, Kiln checks GitHub for new rele
 - **Snippets**: save commands you use often (palette: "Manage snippets…"). `Mod+Shift+S` opens a picker: Enter types the snippet at your prompt so you can edit it, `Mod+Enter` types it and runs it. Snippets can be exported to and imported from a `.json` file (`format: "kiln-snippets"`); importing never runs anything.
 - **Command palette** (`Mod+K`) finds any action, workspace or tab.
 - **Find in scrollback** `Mod+Shift+F`, **command history search** `Mod+Shift+H`.
-- **Settings** `Mod+,` for themes, font size and rebinding keys. Font size `Mod+=` / `Mod+-`, toggle sidebar `Mod+Shift+B`.
+- **Settings** `Mod+,` for themes, font size and rebinding keys. Font size `Mod+=` / `Mod+-`, collapse the sidebar to icons `Mod+Shift+B` (hide it entirely `Mod+Alt+B`).
 
 `Mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
 

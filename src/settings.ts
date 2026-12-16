@@ -34,13 +34,16 @@ export const ACTIONS: ActionDef[] = [
   { id: "font.increase", title: "Increase font size", defaultKey: "Mod+=" },
   { id: "font.decrease", title: "Decrease font size", defaultKey: "Mod+-" },
   { id: "settings.open", title: "Settings", defaultKey: "Mod+," },
-  { id: "sidebar.toggle", title: "Toggle sidebar", defaultKey: "Mod+Shift+B" },
+  { id: "sidebar.toggle", title: "Show or hide sidebar", defaultKey: "Mod+Alt+B" },
+  { id: "sidebar.collapse", title: "Collapse or expand sidebar to icons", defaultKey: "Mod+Shift+B" },
 ];
 
 export interface Settings {
   themeId: string;
   fontSize: number;
   sidebarVisible: boolean;
+  /** Show the sidebar as a narrow rail of icons instead of full names. */
+  sidebarCollapsed: boolean;
   /** Shell id used for new terminals; unset means the system default. */
   defaultShell?: string;
   /** Also run startup commands when Kiln restores terminals at launch (otherwise only for new ones). */
@@ -59,6 +62,7 @@ export const defaultSettings = (): Settings => ({
   themeId: defaultThemeId,
   fontSize: 14,
   sidebarVisible: true,
+  sidebarCollapsed: false,
   startupOnRestore: false,
   autoUpdate: true,
   sshProfiles: [],
@@ -80,6 +84,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     themeId: themes.some((t) => t.id === r.themeId) ? (r.themeId as string) : d.themeId,
     fontSize: typeof r.fontSize === "number" ? Math.min(32, Math.max(8, Math.round(r.fontSize))) : d.fontSize,
     sidebarVisible: typeof r.sidebarVisible === "boolean" ? r.sidebarVisible : d.sidebarVisible,
+    sidebarCollapsed: typeof r.sidebarCollapsed === "boolean" ? r.sidebarCollapsed : d.sidebarCollapsed,
     startupOnRestore: typeof r.startupOnRestore === "boolean" ? r.startupOnRestore : d.startupOnRestore,
     autoUpdate: typeof r.autoUpdate === "boolean" ? r.autoUpdate : d.autoUpdate,
     artOpacity: typeof r.artOpacity === "number" && Number.isFinite(r.artOpacity) ? clampArtOpacity(r.artOpacity) : d.artOpacity,

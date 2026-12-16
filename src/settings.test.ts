@@ -44,3 +44,11 @@ describe("sanitizeSettings", () => {
     expect(sanitizeSettings({ autoUpdate: "no" }).autoUpdate).toBe(true);
   });
 });
+
+describe("sidebarCollapsed", () => {
+  it("defaults to expanded and keeps a saved boolean", () => {
+    expect(sanitizeSettings({}).sidebarCollapsed).toBe(false);
+    expect(sanitizeSettings({ sidebarCollapsed: true }).sidebarCollapsed).toBe(true);
+    expect(sanitizeSettings({ sidebarCollapsed: "yes" }).sidebarCollapsed).toBe(false);
+  });
+});
