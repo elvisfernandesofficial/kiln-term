@@ -7,6 +7,7 @@ import { leaves } from "./panes";
 import { Icon } from "./icons";
 import { artCssUrl } from "./art";
 import { getTheme } from "./themes";
+import { fuzzyFilter } from "./fuzzy";
 
 interface Props {
   workspaces: Workspace[];
@@ -23,14 +24,28 @@ interface Props {
   themeId: string;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  /** Closed workspaces kept in the saved list. */
+  saved: Workspace[];
+  /** Close a workspace (asks first when programs are running there). */
+  onCloseWorkspace: (id: string) => void;
+  /** Delete an open workspace (asks first when programs are running there). */
+  onDeleteWorkspace: (id: string) => void;
+  onOpenSaved: (id: string) => void;
+  onDeleteSaved: (id: string) => void;
+  /** Rail mode: show the saved list as a searchable picker. */
+  onShowSaved: () => void;
 }
 
 const hasStartup = (w: Workspace) => w.tabs.some((t) => leaves(t.root).some((l) => l.startup));
 
-export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon, pickArt, themeId, collapsed, onToggleCollapse }: Props) {
+export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming, openMenu, onExport, onImport, onReviewStartup, pickIcon, pickArt, themeId, collapsed, onToggleCollapse, saved, onCloseWorkspace, onDeleteWorkspace, onOpenSaved, onDeleteSaved, onShowSaved }: Props) {
   const accent = getTheme(themeId).ui.accent;
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [savedOpen, setSavedOpen] = useState(true);
+  const [savedQuery, setSavedQuery] = useState("");
+  const [confirmSaved, setConfirmSaved] = useState<string | null>(null);
+  const shownSaved = savedQuery.trim() ? fuzzyFilter(saved, savedQuery, (w) => w.name, 50) : saved;
 
   return (
     <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
@@ -78,10 +93,11 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
                 { kind: "item", label: "Export workspace…", run: () => onExport(w.id) },
                 { kind: "item", label: "Import workspace…", run: onImport },
                 ...(hasStartup(w) ? [{ kind: "item", label: w.startupUntrusted ? "Review blocked startup commands…" : "Review startup commands…", run: () => onReviewStartup(w.id) } as MenuItem] : []),
+                { kind: "item", label: "Close workspace (keep it saved)", run: () => onCloseWorkspace(w.id) },
                 { kind: "separator" },
                 { kind: "colors", current: w.color, onPick: (color) => dispatch({ type: "workspace/color", id: w.id, color }) },
                 { kind: "separator" },
-                { kind: "item", label: "Delete", danger: true, run: () => dispatch({ type: "workspace/delete", id: w.id }) },
+                { kind: "item", label: "Delete", danger: true, run: () => onDeleteWorkspace(w.id) },
               ])
             }
           >
@@ -120,6 +136,7 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
               >
                 ⧉
               </button>
+              <button title="Close workspace (keeps it saved)" onClick={(e) => { e.stopPropagation(); onCloseWorkspace(w.id); }}>⏏</button>
               <button
                 className={confirmDelete === w.id ? "danger" : ""}
                 title={confirmDelete === w.id ? "Click again to delete" : "Delete"}
@@ -127,7 +144,7 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
                   e.stopPropagation();
                   if (confirmDelete === w.id) {
                     setConfirmDelete(null);
-                    dispatch({ type: "workspace/delete", id: w.id });
+                    onDeleteWorkspace(w.id);
                   } else setConfirmDelete(w.id);
                 }}
               >
@@ -139,6 +156,74 @@ export function Sidebar({ workspaces, activeId, dispatch, renaming, setRenaming,
           </div>
         ))}
       </div>
+      {collapsed && saved.length > 0 && (
+        <button className="saved-rail" title={`Saved workspaces (${saved.length})`} aria-label={`Saved workspaces (${saved.length})`} onClick={onShowSaved}>
+          <span aria-hidden>🗂</span>
+          <span className="saved-badge">{saved.length}</span>
+        </button>
+      )}
+      {!collapsed && saved.length > 0 && (
+        <div className="saved-section">
+          <button className="saved-head" aria-expanded={savedOpen} onClick={() => setSavedOpen(!savedOpen)}>
+            <span className="menu-chevron">{savedOpen ? "▾" : "▸"}</span>
+            Saved workspaces
+            <span className="count">{saved.length}</span>
+          </button>
+          {savedOpen && (
+            <>
+              <input
+                className="saved-search"
+                placeholder="Search saved…"
+                aria-label="Search saved workspaces"
+                value={savedQuery}
+                onChange={(e) => setSavedQuery(e.target.value)}
+              />
+              <div className="saved-list">
+                {shownSaved.length === 0 && <div className="saved-empty">No matches</div>}
+                {shownSaved.map((w) => (
+                  <div
+                    key={w.id}
+                    className="workspace-item saved"
+                    data-color={w.color}
+                    style={(w.color ? { "--ws-color": colorHex(w.color) } : undefined) as React.CSSProperties | undefined}
+                    title="Open this workspace"
+                    onClick={() => onOpenSaved(w.id)}
+                    onMouseLeave={() => confirmSaved === w.id && setConfirmSaved(null)}
+                    onContextMenu={(e) =>
+                      openMenu(e, [
+                        { kind: "item", label: "Open", run: () => onOpenSaved(w.id) },
+                        { kind: "item", label: "Export workspace…", run: () => onExport(w.id) },
+                        { kind: "separator" },
+                        { kind: "item", label: "Delete saved workspace…", danger: true, run: () => setConfirmSaved(w.id) },
+                      ])
+                    }
+                  >
+                    {w.color && <span className="color-dot" />}
+                    {w.icon && <Icon id={w.icon} size={14} className="item-icon" />}
+                    <span className="saved-name">{w.name}</span>
+                    <span className="count">{w.tabs.length}</span>
+                    <span className="item-actions">
+                      <button
+                        className={confirmSaved === w.id ? "danger" : ""}
+                        title={confirmSaved === w.id ? "Click again to delete for good" : "Delete saved workspace"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (confirmSaved === w.id) {
+                            setConfirmSaved(null);
+                            onDeleteSaved(w.id);
+                          } else setConfirmSaved(w.id);
+                        }}
+                      >
+                        {confirmSaved === w.id ? "Delete?" : "✕"}
+                      </button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
       <button className="new-workspace" title="New workspace" aria-label="New workspace" onClick={() => dispatch({ type: "workspace/create" })}>
         {collapsed ? "+" : "+ New workspace"}
       </button>

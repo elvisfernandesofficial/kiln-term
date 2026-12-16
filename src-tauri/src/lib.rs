@@ -3,6 +3,7 @@ mod history;
 mod integration;
 mod log;
 mod pty;
+mod running;
 mod shells;
 mod ssh;
 mod store;
@@ -24,6 +25,7 @@ pub fn run() {
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
+            pty::pty_running,
             shells::shells_list,
             files::file_export,
             files::file_import,
