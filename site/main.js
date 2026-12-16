@@ -84,3 +84,6 @@
       $('dl-meta').textContent = 'Could not load the file list. The button opens the latest release on GitHub.';
     });
 })();
+
+// Respect reduced motion: show the still poster instead of a looping video.
+(function(){var v=document.querySelector('.demo video');if(v&&window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches){v.removeAttribute('autoplay');v.pause();v.controls=true;}})();
