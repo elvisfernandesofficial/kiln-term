@@ -1,6 +1,6 @@
 # Package manager files
 
-Files for installing Kiln Terminal with `winget` (Windows), Scoop (Windows) and Homebrew (macOS). Nothing here is published automatically. Each manager has its own place to publish; the steps are below.
+Files for installing Kiln Terminal with `winget` (Windows), Scoop (Windows) and Homebrew (macOS). Publishing is automatic: when you publish a release, the `publish-packages` workflow regenerates these files and pushes them to `scoop-kiln` and `homebrew-kiln` (setup in RELEASING.md, "Automatic package-manager updates"). The steps below are the manual first-time setup and the fallback.
 
 Regenerate everything for a release (needs Node 18+, no installs):
 
@@ -41,7 +41,7 @@ Alternative that does steps 3 to 5 for you: install [wingetcreate](https://githu
 
 Later releases: run `node packaging/update.mjs`, then `wingetcreate update ElvisFernandes.KilnTerminal --version X.Y.Z --urls <url of the -setup.exe> --submit`, or repeat steps 3 to 5 with the new folder.
 
-**Automation (only after the first PR is accepted):** the [winget-releaser](https://github.com/vedantmgoyal9/winget-releaser) GitHub Action opens that PR after each release. It needs a classic personal access token with `public_repo` scope saved as repo secret `WINGET_TOKEN`, and your fork of winget-pkgs. Not wired yet on purpose.
+**Automation (only after the first PR is accepted):** the `publish-packages` workflow runs `wingetcreate update` for each release once you set secret `WINGET_TOKEN` and variable `WINGET_ENABLED=true` (RELEASING.md).
 
 ## Scoop: publish the bucket
 
@@ -56,7 +56,7 @@ A bucket is just a GitHub repo with the manifest in it.
    ```
    Check Kiln starts (Start menu shortcut "Kiln Terminal"), then `scoop uninstall kiln-terminal`.
 
-The manifest has `checkver` and `autoupdate`, but a bucket does NOT update itself unless you add the Scoop `excavator` GitHub Action. Until then, after each release you paste the new file into `scoop-kiln` by hand (see RELEASING.md, "After you publish"). Users who already installed get the new version with `scoop update kiln-terminal` once the bucket is updated. If the NSIS install via Scoop misbehaves (for example the uninstall step), tell me and I will switch the manifest to the MSI.
+The manifest has `checkver` and `autoupdate`, but the `publish-packages` workflow updates the bucket after each release (or paste the file by hand if it is down). Users who already installed get the new version with `scoop update kiln-terminal` once the bucket is updated. If the NSIS install via Scoop misbehaves (for example the uninstall step), tell me and I will switch the manifest to the MSI.
 
 ## Homebrew: publish the tap
 

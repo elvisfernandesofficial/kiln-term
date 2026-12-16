@@ -98,15 +98,55 @@ Builds are not code-signed yet, so users see warnings. The wording lives in [doc
 
 At first beta: Settings, General, Danger Zone, *Change visibility*, then Public. Before that, check that no secrets are committed (none are at the moment) and that the LICENSE (MIT) is what you want.
 
-## After you publish (package managers)
+## Automatic package-manager updates (Scoop, Homebrew, winget)
 
-Once a release is **published** (not draft), the package-manager files need the new version and hashes. Details and first-time setup: [packaging/README.md](packaging/README.md).
+One release reaches everywhere in two clicks of yours: **push the tag** (builds the installers) and **click Publish release** on the draft. Publishing triggers the `publish-packages` workflow, which:
 
-1. In the repo folder: `git pull`, then `node packaging/update.mjs` (reads the new `SHA256SUMS`). Commit the changed files under `packaging/` through a PR (or ask me to).
-2. **winget** (PR #507643 is awaiting review; until it is accepted there is nothing to update; after that): `wingetcreate update ElvisFernandes.KilnTerminal --version X.Y.Z --urls <link to the -setup.exe> --submit`, or let the winget-releaser Action do it after it is set up.
-3. **Scoop** (live; the bucket does not update itself, so do this every release): open <https://github.com/elvisfernandesofficial/scoop-kiln>, click `bucket`, click `kiln-terminal.json`, click the pencil (Edit), select all and paste the new `packaging/scoop/kiln-terminal.json`, click **Commit changes**. Users then run `scoop update kiln-terminal`.
-4. **Homebrew** (live, every release): open <https://github.com/elvisfernandesofficial/homebrew-kiln>, click `Casks`, click `kiln-terminal.rb`, click the pencil, select all and paste the new `packaging/homebrew/Casks/kiln-terminal.rb`, click **Commit changes**. Users then run `brew upgrade --cask kiln-terminal`.
-5. When winget is accepted, change its status in `README.md` and `site/index.html` to available. Once someone has tested Homebrew on a Mac, drop the "not yet tested" note.
+1. Reads the real `SHA256SUMS` from the published release (never guessed) and regenerates the files with `packaging/update.mjs`.
+2. Commits the new Scoop manifest to `scoop-kiln` and the new cask to `homebrew-kiln`.
+3. Only if you turn it on: opens the winget update PR.
+
+It cannot run on the tag push, because hashes must come from the final published release. It skips pre-releases. The release itself is already public when it runs, so a failure here never blocks or breaks it. Re-running is safe: if the target repos already have that version, nothing changes, and it never replaces a newer version with an older one.
+
+### One-time setup: the token for Scoop and Homebrew (about 5 minutes)
+
+GitHub's built-in token can only write to this repo, so the workflow needs your own token for the two other repos. Make it as small as possible:
+
+1. Open <https://github.com/settings/personal-access-tokens/new> (Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token).
+2. Token name: `kiln-package-publish`. Expiration: 1 year (put a reminder in your calendar; when it expires the workflow only shows a failure and the releases are unaffected).
+3. Resource owner: `elvisfernandesofficial`. Repository access: **Only select repositories**, then pick `scoop-kiln` and `homebrew-kiln` (not kiln-term).
+4. Repository permissions: set **Contents** to **Read and write**. Leave everything else at No access (Metadata read-only is added automatically).
+5. Click **Generate token** and copy it now (you cannot see it again).
+6. Go to `kiln-term`, Settings, Secrets and variables, Actions, **New repository secret**. Name: `PACKAGES_TOKEN`. Value: the token. Click **Add secret**.
+
+Until the secret exists, the workflow shows a yellow warning and updates nothing.
+
+### winget (off until you turn it on)
+
+Needs the first winget submission to be **accepted** by Microsoft first (PR #507643 at the moment); updates use `wingetcreate update`, which only works for packages that already exist.
+
+1. Make a **classic** token: <https://github.com/settings/tokens/new>. Note: `kiln-winget`. Tick only **public_repo**. Generate and copy. (winget's tooling needs a classic token because it forks and opens a PR in Microsoft's repo.)
+2. `kiln-term`, Settings, Secrets and variables, Actions, **New repository secret**: name `WINGET_TOKEN`, value = that token.
+3. Same page, **Variables** tab, **New repository variable**: name `WINGET_ENABLED`, value `true`.
+4. To turn it off again, delete the variable or set it to anything else.
+
+Each release then opens a PR named like "New version: ElvisFernandes.KilnTerminal version X.Y.Z" in microsoft/winget-pkgs. A Microsoft bot validates it and a moderator merges it (hours to days). If you re-run the workflow after the PR is open but not yet merged, it can open a second PR; close the extra one.
+
+### Re-running or testing
+
+- Re-run for an existing release: Actions, `publish-packages`, **Run workflow**, enter the tag (for example `v0.1.6`). It works on any published release, which makes it a safe first test with no new release: nothing changes while the repos are already on that version.
+- If one target failed (token expired, network): fix it, then run the workflow for the same tag again.
+- Manual fallback if automation is down: `git pull`, `node packaging/update.mjs vX.Y.Z`, then paste the generated files into the other repos as in [packaging/README.md](packaging/README.md).
+
+### Why not Scoop's own autoupdate (Excavator)?
+
+The Scoop manifest also has `checkver`/`autoupdate`, and the Scoop `Excavator` action can update a bucket by itself on a schedule. We use our own job instead because Scoop and Homebrew are then updated at the same moment, from the same `SHA256SUMS`, as soon as you publish (Excavator polls hourly or daily). The `checkver`/`autoupdate` block stays in the manifest as a fallback: `scoop-kiln` can enable Excavator later if this workflow is ever removed. Homebrew has no equivalent for a personal tap without extra tooling.
+
+## After you publish: things to check
+
+1. In the Actions tab, `publish-packages` is green (or yellow with a warning if a secret is missing).
+2. `scoop-kiln` and `homebrew-kiln` each have a new commit "kiln-terminal X.Y.Z". Users then run `scoop update kiln-terminal` or `brew upgrade --cask kiln-terminal`.
+3. When winget is accepted, change its status in `README.md` and `site/index.html` to available. Once someone has tested Homebrew on a Mac, drop the "not yet tested" note.
 
 Flathub (#44) is not done yet; it needs a separate manifest.
 
