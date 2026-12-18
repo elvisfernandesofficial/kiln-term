@@ -61,6 +61,24 @@ fn validate(req: &HttpRequest) -> Result<Method, String> {
     Ok(method)
 }
 
+/// Follow redirects only within the same site (same scheme, host and port).
+/// Otherwise a secret in a custom header (an API key) or in the address would be
+/// sent to whatever host a redirect points at. The redirect answer itself is
+/// returned, so the user sees where it pointed. At most 10 hops.
+fn redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("too many redirects");
+        }
+        let same_site = attempt.previous().last().map_or(false, |prev| same_origin(prev, attempt.url()));
+        if same_site { attempt.follow() } else { attempt.stop() }
+    })
+}
+
+fn same_origin(a: &reqwest::Url, b: &reqwest::Url) -> bool {
+    a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
+}
+
 /// A short, plain explanation for a failed request.
 fn explain(e: &reqwest::Error) -> String {
     if e.is_timeout() {
@@ -100,6 +118,7 @@ pub async fn send(req: HttpRequest) -> Result<HttpResponse, String> {
     let client = reqwest::Client::builder()
         .user_agent(concat!("Kiln/", env!("CARGO_PKG_VERSION")))
         .timeout(timeout)
+        .redirect(redirect_policy())
         .build()
         .map_err(|e| explain(&e))?;
 
@@ -224,6 +243,26 @@ mod tests {
         assert!(res.binary);
         assert_eq!(res.size, 4);
         assert!(res.body.is_empty());
+    }
+
+    #[test]
+    fn does_not_follow_a_redirect_to_another_host() {
+        let (port, h) = serve_once(b"HTTP/1.1 302 Found\r\nLocation: http://localhost:1/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let mut r = req("GET", &format!("http://127.0.0.1:{port}/"));
+        r.headers = vec![("X-Api-Key".into(), "secret".into())];
+        let res = tauri::async_runtime::block_on(send(r)).unwrap();
+        assert_eq!(res.status, 302);
+        assert!(res.final_url.starts_with(&format!("http://127.0.0.1:{port}")));
+        h.join().unwrap();
+    }
+
+    #[test]
+    fn same_origin_compares_scheme_host_and_port() {
+        let u = |s: &str| reqwest::Url::parse(s).unwrap();
+        assert!(same_origin(&u("https://a.com/x"), &u("https://a.com:443/y")));
+        assert!(!same_origin(&u("https://a.com/"), &u("http://a.com/")));
+        assert!(!same_origin(&u("https://a.com/"), &u("https://b.com/")));
+        assert!(!same_origin(&u("http://a.com/"), &u("http://a.com:8080/")));
     }
 
     #[test]
