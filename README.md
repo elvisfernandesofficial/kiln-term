@@ -1,5 +1,7 @@
 # Kiln
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/elvisfernandesofficial/kiln-term/badge)](https://scorecard.dev/viewer/?uri=github.com/elvisfernandesofficial/kiln-term) [![CodeQL](https://github.com/elvisfernandesofficial/kiln-term/actions/workflows/codeql.yml/badge.svg)](https://github.com/elvisfernandesofficial/kiln-term/actions/workflows/codeql.yml)
+
 > Installed as **Kiln Terminal**, so searching "terminal" finds it.
 
 A workspace-first desktop terminal built with Tauri, xterm.js and a Rust pty backend.
@@ -141,3 +143,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Release steps are in [RELEASING.md](RELE
 ## License
 
 MIT
+
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability privately, and the [security self-audit](docs/SECURITY-AUDIT.md) for what was checked (a self-audit, not a third-party certification).
